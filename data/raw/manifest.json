@@ -1,0 +1,10 @@
+{
+  "source": "https://www.kaggle.com/datasets/datascikhan/e-commerce-sales-and-customer-analytics",
+  "files": {
+    "ecommerce_sales_customer_analytics_150k.csv": {"sha256": "47bc12caaf1974c8a550bb2963e61c431b124265fa3b6b190c5b1c9c75b4bb10", "rows": 138116, "table": "raw.orders"},
+    "order_items.csv":      {"sha256": "d52cf0277027bc1019ef808bdb1b53abb5c77f056c3266a6ac41be3d94dc7792", "rows": 397569, "table": "raw.order_items"},
+    "customer_master.csv":  {"sha256": "843c67105a527018026c6c797d75dbb184769a2e1c970796ef88d3c781678c6b", "rows": 25000,  "table": "raw.customers"},
+    "product_catalog.csv":  {"sha256": "346271b8c38c1f40ff6173497980d9842be232c32b2d07db2b89bccc000f8f2d", "rows": 1175,   "table": "raw.products"},
+    "dataset_statistics.csv": {"sha256": "d546c85a4c9a3f36903f3848fece6740458bc4a591df7e588b7165dfe97b48fc", "rows": 1, "table": "raw.publisher_statistics"}
+  }
+}
