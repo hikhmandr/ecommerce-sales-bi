@@ -8,7 +8,7 @@ returns a single `violations` number.
 * WARN rule over its threshold   -> logged as a warning (known issue got worse)
 * Results of every rule go to audit.dq_results for trend monitoring.
 
-Usage:  python -m src.validate [rule_file.sql ...]   (default: staging + dw rule files)
+Usage:  python -m src.validate [rule_file.sql ...]   (default: staging + dw + mart rule files)
 """
 from __future__ import annotations
 
@@ -26,7 +26,8 @@ from src.utils import get_engine, get_logger
 log = get_logger("validate")
 
 DEFAULT_RULE_FILES = [PROJECT_ROOT / "sql" / "03_data_quality.sql",
-                      PROJECT_ROOT / "sql" / "06_dw_quality.sql"]
+                      PROJECT_ROOT / "sql" / "06_dw_quality.sql",
+                      PROJECT_ROOT / "sql" / "09_mart_quality.sql"]
 # a rule starts at a line "-- @rule RULE_ID" (an upper-case id alone on the line)
 _RULE_SPLIT = re.compile(r"^--\s*@rule\s+(?=[A-Z][A-Z0-9_]*\s*$)", re.MULTILINE)
 _ANNOTATION = re.compile(r"^--\s*@(\w+)\s+(.*)$", re.MULTILINE)
