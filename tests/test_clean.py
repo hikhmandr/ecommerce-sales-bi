@@ -134,9 +134,15 @@ def test_build_staging_end_to_end():
     assert o2.net_sales.tolist() == [10.0, 10.0] and o2.is_allocated.all()
     assert items[items.order_id == "O1"].net_sales.tolist() == [10.0, 20.0]
 
+    # reconciled order O1: every money column of every line is exactly the source value
+    o1 = items[items.order_id == "O1"]
+    for col in ["gross_sales", "discount_amount", "tax_amount", "shipping_cost", "net_sales", "product_cost", "profit"]:
+        assert o1[col].tolist() == o1[f"source_{col}"].tolist(), col
+
     # every order's lines sum exactly to its header
-    sums = items.groupby("order_id")[["net_sales", "gross_sales", "product_cost"]].sum()
-    pd.testing.assert_frame_equal(sums, orders[["net_sales", "gross_sales", "product_cost"]], check_names=False)
+    money = ["gross_sales", "discount_amount", "tax_amount", "shipping_cost", "net_sales", "product_cost", "profit"]
+    sums = items.groupby("order_id")[money].sum().round(2)
+    pd.testing.assert_frame_equal(sums, orders[money], check_names=False)
 
     # standardisation
     assert staging["customers"].customer_name.iloc[0] == "Ann Lee"
@@ -151,3 +157,19 @@ def test_order_with_broken_formula_is_rejected():
     assert "RULE_NET_FORMULA" in set(rejects.rule_id)
     assert "O1" not in set(staging["orders"].order_id)
     assert "O1" not in set(staging["order_items"].order_id)          # lines cascade (FK_ORDER)
+
+
+def test_allocated_lines_stay_internally_consistent():
+    """Regression: allocating each component by its own share produced lines with
+    discount > gross. One factor per line must keep every line consistent and the
+    source formulas exact, even when the header's mix differs from the lines'."""
+    raw = _raw_frames()
+    # header for O2 now has a heavy discount and tax that its lines don't have
+    raw["orders"].loc[1, ["gross_sales", "discount_amount", "tax_amount", "net_sales", "profit"]] = \
+        ["20", "12", "3", "11", "-1"]
+    staging, _ = clean.build_staging(raw)
+    o2 = staging["order_items"][staging["order_items"].order_id == "O2"]
+    assert (o2.discount_amount <= o2.gross_sales).all() and (o2.net_sales >= 0).all()
+    net = (o2.gross_sales - o2.discount_amount + o2.tax_amount + o2.shipping_cost).round(2)
+    assert net.tolist() == o2.net_sales.tolist()
+    assert round(o2.net_sales.sum(), 2) == 11.0 and round(o2.profit.sum(), 2) == -1.0

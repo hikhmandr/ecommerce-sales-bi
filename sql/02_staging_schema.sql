@@ -120,10 +120,13 @@ CREATE TABLE staging.order_items (
     source_net_sales         NUMERIC(12,2) NOT NULL,
     source_product_cost      NUMERIC(12,2) NOT NULL,
     source_profit            NUMERIC(12,2) NOT NULL,
-    -- Header amounts allocated to lines by each line's share of source net_sales.
-    -- Allocated in whole cents (largest remainder), so per order they sum
-    -- EXACTLY to the header. Profit = net - shipping - cost (source definition).
-    allocation_weight        NUMERIC(9,8)  NOT NULL CHECK (allocation_weight BETWEEN 0 AND 1),
+    -- Header amounts allocated to lines, in whole cents (largest remainder), so per
+    -- order every column sums EXACTLY to the header:
+    --   reconciled orders   -> lines keep their source values (unchanged)
+    --   unreconciled orders -> every component split by the line's share of source
+    --                          net sales (one factor per line keeps it consistent)
+    -- Net and profit are derived per line with the source formulas.
+    allocation_weight        NUMERIC(9,8)  NOT NULL CHECK (allocation_weight BETWEEN 0 AND 1),  -- line share of source net (informational)
     gross_sales              NUMERIC(12,2) NOT NULL,
     discount_amount          NUMERIC(12,2) NOT NULL,
     tax_amount               NUMERIC(12,2) NOT NULL,
