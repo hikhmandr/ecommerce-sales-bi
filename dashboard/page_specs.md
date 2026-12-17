@@ -95,7 +95,7 @@ Every page has the same slicer row at the top right (Year · Country · Sales ch
 | Return Rate | card | - | [Return Rate] |  |
 | Cancellation Rate | card | - | [Cancellation Rate] |  |
 | Net Sales by country (filled map) | map | Location: dim_geography[country_code] (data category: Country) | [Net Sales] | sequential blue |
-| Country scorecard | table | Rows: dim_geography[country] | [Net Sales], [Net Sales YoY %], [Active Customers], [AOV], [Profit Margin %] |  |
+| Country scorecard | table | Rows: dim_geography[country] | [Net Sales], [Net Sales YoY %], [Active Customers], [AOV], [Profit Margin %], [Margin before Tax %] |  |
 | Top states per country | matrix | Rows: country > state (drill down) | [Net Sales], [Active Customers] |  |
 | On-time delivery by shipping method | bar | Y: dim_fulfillment[shipping_method] | [On-time Delivery Rate] |  |
 | Average rating by delivery status | column | X: fact_orders[delivery_status] | [Average Rating] | association, not cause (see Q19) |

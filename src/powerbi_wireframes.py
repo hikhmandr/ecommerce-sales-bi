@@ -157,7 +157,7 @@ PAGES = [
                "sequential blue"),
         Visual(596, 184, 660, 250, "table", "Country scorecard",
                "Rows: dim_geography[country]",
-               "[Net Sales], [Net Sales YoY %], [Active Customers], [AOV], [Profit Margin %]"),
+               "[Net Sales], [Net Sales YoY %], [Active Customers], [AOV], [Profit Margin %], [Margin before Tax %]"),
         Visual(24, 446, 400, 250, "matrix", "Top states per country",
                "Rows: country > state (drill down)", "[Net Sales], [Active Customers]"),
         Visual(436, 446, 400, 250, "bar", "On-time delivery by shipping method",
