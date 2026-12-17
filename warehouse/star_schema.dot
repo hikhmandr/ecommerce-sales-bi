@@ -1,0 +1,34 @@
+digraph star {
+  graph [layout=neato, splines=false, outputorder=edgesfirst, fontname="Helvetica", label="Star schema: dw (two facts at different grains, shared conformed dimensions)", labelloc=t, fontsize=18, pad=0.4];
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=12, margin="0.15,0.08", width=2.3];
+  edge [color="#8a8a8a", arrowhead=none, penwidth=1.1];
+  fact_orders [pos="0,1.3!", fillcolor="#f4a261", fontsize=14, width=2.6, label=<<b>fact_orders</b><br/><font point-size="10">grain: order | 138,116 rows</font>>];
+  fact_sales [pos="0,-1.3!", fillcolor="#f4a261", fontsize=14, width=2.6, label=<<b>fact_sales</b><br/><font point-size="10">grain: order line | 397,569 rows</font>>];
+  dim_customer [pos="-5.20,3.60!", fillcolor="#a8dadc", label=<<b>dim_customer</b><br/><font point-size="10">25,001 rows</font>>];
+  dim_date [pos="-5.20,1.20!", fillcolor="#a8dadc", label=<<b>dim_date</b><br/><font point-size="10">1,827 rows</font>>];
+  dim_fulfillment [pos="-5.20,-1.20!", fillcolor="#a8dadc", label=<<b>dim_fulfillment</b><br/><font point-size="10">77 rows</font>>];
+  dim_geography [pos="-5.20,-3.60!", fillcolor="#a8dadc", label=<<b>dim_geography</b><br/><font point-size="10">39 rows</font>>];
+  dim_marketing [pos="5.20,3.60!", fillcolor="#a8dadc", label=<<b>dim_marketing</b><br/><font point-size="10">31 rows</font>>];
+  dim_order_status [pos="5.20,1.20!", fillcolor="#a8dadc", label=<<b>dim_order_status</b><br/><font point-size="10">8 rows</font>>];
+  dim_payment_method [pos="5.20,-1.20!", fillcolor="#a8dadc", label=<<b>dim_payment_method</b><br/><font point-size="10">8 rows</font>>];
+  dim_sales_channel [pos="5.20,-3.60!", fillcolor="#a8dadc", label=<<b>dim_sales_channel</b><br/><font point-size="10">5 rows</font>>];
+  dim_product [pos="0.00,-3.90!", fillcolor="#a8dadc", label=<<b>dim_product</b><br/><font point-size="10">1,176 rows</font>>];
+  fact_orders -> dim_customer;
+  fact_sales -> dim_customer;
+  fact_orders -> dim_date;
+  fact_sales -> dim_date;
+  fact_orders -> dim_fulfillment;
+  fact_sales -> dim_fulfillment;
+  fact_orders -> dim_geography;
+  fact_sales -> dim_geography;
+  fact_orders -> dim_marketing;
+  fact_sales -> dim_marketing;
+  fact_orders -> dim_order_status;
+  fact_sales -> dim_order_status;
+  fact_orders -> dim_payment_method;
+  fact_sales -> dim_payment_method;
+  fact_sales -> dim_product;
+  fact_orders -> dim_sales_channel;
+  fact_sales -> dim_sales_channel;
+  fact_orders -> fact_sales [style=dashed, color="#c0392b", penwidth=1.4, label="order_id (1 : n)", fontname="Helvetica", fontsize=10, fontcolor="#c0392b"];
+}
