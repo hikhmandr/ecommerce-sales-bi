@@ -12,8 +12,8 @@ An end-to-end business intelligence project: raw CSV files → Python ETL → Po
 |---|---|---|
 | 1 | Project selection & business requirements | ✅ Done |
 | 2 | Dataset sourcing & data exploration | ✅ Done ([profile](docs/data_profile.md)) |
-| 3 | Data cleaning & quality assessment | ⏳ Next |
-| 4 | Data warehouse & dimensional modeling | ⬜ |
+| 3 | Data cleaning & quality assessment | ✅ Done ([report](docs/data_quality_report.md)) |
+| 4 | Data warehouse & dimensional modeling | ⏳ Next |
 | 5 | SQL development | ⬜ |
 | 6 | Python ETL pipeline (full) | ⬜ |
 | 7 | Power BI dashboard | ⬜ |
@@ -36,27 +36,29 @@ An online retailer sells across 4 sales channels and 7 countries. Its order-leve
 
 [E-Commerce Sales Analytics Dataset](https://www.kaggle.com/datasets/datascikhan/e-commerce-sales-and-customer-analytics) (Kaggle). It has 138,116 orders, 397,569 order lines, 25,000 customers and 1,175 products in 4 related CSV files. Details are in [data/README.md](data/README.md).
 
-## Key Phase 2 findings (data quality)
+## Data quality highlights
 
-- **8.13% of orders (11,226)** have line items that add up to more than the order header, by **$15.26M** in total. The header matches the publisher's own revenue figure to the cent, so it is used as the source of truth.
-- The precomputed **customer lifetime value and order counts are wrong on 37.85% of rows**, always overstated. They will be recomputed from the order history.
-- **Currency labels don't match the amounts.** All 7 currencies have the same value scale, so the amounts are on one reporting currency.
+- **8.13% of orders (11,226)** have line items that add up to more than the order header, by **$15.26M** in total. The header matches the publisher's revenue figure to the cent, so it is the source of truth. Header amounts are **allocated to lines in proportion, in exact cents**, so product revenue adds up to company revenue. This changes no category's share by more than 0.03 pp.
+- The precomputed **customer lifetime value and order counts are wrong on 37.85% of rows**. They were dropped and will be recomputed from the order history.
+- **22 automated data-quality rules** (15 blocking) run on every load, and their results are stored in `audit.dq_results`. Tests corrupt the data on purpose to prove each key rule fires.
+- **Recognised revenue (Completed orders) is $144,195,838.50**, with a documented bridge to the publisher's all-status total of $177,134,263.74.
 
-The full list is in [docs/data_profile.md](docs/data_profile.md).
+Details: [data profile](docs/data_profile.md) · [data quality report](docs/data_quality_report.md)
 
 ## Tech stack
 
-Python (pandas, SQLAlchemy, psycopg) · PostgreSQL 16 · SQL · Power BI Desktop · pytest · Git/GitHub · Markdown
+Python (pandas, NumPy, SQLAlchemy, psycopg) · PostgreSQL 16 · SQL · Power BI Desktop · pytest · Git/GitHub · Markdown
 
 ## Repository structure
 
 ```
 ├── data/            raw/ (git-ignored CSVs + manifest.json), processed/
-├── notebooks/       01_data_exploration.ipynb
-├── src/             config.py, utils.py, extract.py   (more in Phase 3/6)
-├── sql/             00_raw_and_audit.sql, 01_data_exploration.sql
-├── tests/           test_extract.py
-├── docs/            data_profile.md, images/
+├── notebooks/       01_data_exploration.ipynb, 02_data_quality_analysis.ipynb
+├── src/             config.py, utils.py, audit.py, extract.py, clean.py, validate.py
+├── sql/             00_raw_and_audit.sql, 01_data_exploration.sql,
+│                    02_staging_schema.sql, 03_data_quality.sql
+├── tests/           test_extract.py, test_clean.py, test_validate.py
+├── docs/            business_requirements.md, data_profile.md, data_quality_report.md, images/
 ├── warehouse/       (Phase 4: ERD, star schema)
 ├── dashboard/       (Phase 7: Power BI file + screenshots)
 ├── docker-compose.yml, requirements.txt, .env.example
@@ -100,7 +102,21 @@ Python (pandas, SQLAlchemy, psycopg) · PostgreSQL 16 · SQL · Power BI Desktop
    jupyter nbconvert --to notebook --execute --inplace notebooks/01_data_exploration.ipynb
    ```
 
-6. Run the tests:
+6. Clean into the staging layer and run the data-quality rules (validate exits with code 1 if a blocking rule fails):
+
+   ```bash
+   python -m src.clean
+   ```
+
+   ```bash
+   python -m src.validate
+   ```
+
+   ```bash
+   jupyter nbconvert --to notebook --execute --inplace notebooks/02_data_quality_analysis.ipynb
+   ```
+
+7. Run the tests:
 
    ```bash
    pytest

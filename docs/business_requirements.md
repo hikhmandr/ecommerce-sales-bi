@@ -15,7 +15,7 @@
 | Process | Source | Grain | Status after Phase 2 |
 |---|---|---|---|
 | Order placement | orders header | one row per order | ✅ reliable; matches the publisher's totals |
-| Order lines / product sales | order_items | one row per order line | ⚠️ 8.13% of orders unreconciled (DQ-01) |
+| Order lines / product sales | order_items | one row per order line | ✅ header amounts allocated to lines, cent-exact (DQ-01 resolved) |
 | Returns | orders (status, reason) | one row per returned order | ✅ available (9,462 orders) |
 | Fulfilment / delivery | orders (delivery fields) | one row per completed order | ✅ for Completed orders only (DQ-04) |
 | Reviews | orders (rating, sentiment) | one row per completed order | ✅ for Completed orders only |
@@ -33,4 +33,4 @@
 | Return Rate | Returned orders ÷ (Completed + Returned) orders |
 | Discount Rate | Σ discount_amount ÷ Σ gross_sales |
 
-Open question for Phase 3: should Returned orders count in gross sales before refund (gross-then-refund view) or be excluded? The draft excludes them.
+**Decided in Phase 3:** Returned orders are excluded from recognised revenue (D3 in [data_quality_report.md](data_quality_report.md)). A bridge to the publisher's all-status total is published alongside.
