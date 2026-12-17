@@ -1,0 +1,26 @@
+{
+  "name": "E-commerce Sales BI",
+  "dataColors": ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
+  "background": "#ffffff",
+  "foreground": "#191919",
+  "tableAccent": "#257de0",
+  "good": "#0aac23",
+  "neutral": "#fbb315",
+  "bad": "#dc3c3d",
+  "maximum": "#0e3d7e",
+  "center": "#84b9f3",
+  "minimum": "#cce3fd",
+  "visualStyles": {
+    "page": {
+      "*": {
+        "background": [{ "color": { "solid": { "color": "#f9f9f9" } }, "transparency": 0 }]
+      }
+    },
+    "*": {
+      "*": {
+        "border": [{ "show": true, "color": { "solid": { "color": "#e7e7e7" } }, "radius": 6 }],
+        "title": [{ "fontColor": { "solid": { "color": "#191919" } }, "fontSize": 11 }]
+      }
+    }
+  }
+}
