@@ -49,7 +49,7 @@ Phase 8. Every number below comes from a query in [`sql/08_analytical_queries.sq
 2. **Data evidence.** [Q01](sql_analysis.md) (revenue bridge), [Q20](sql_analysis.md) (return reasons), [Q26](sql_analysis.md) (outcome rates by year), [Q27](sql_analysis.md) (2025 bases), [Q23](sql_analysis.md) (retention after a returned first order).
 3. **Analytical method.** Share of orders by outcome per year, with a two-proportion z-test against 2021. Returns grouped by reason into operational (damaged, defective, wrong product, late delivery) and customer-driven.
 4. **Key finding.**
-   - The return rate rose from **6.62% (2021) to 7.15% (2025)**. It was flat or higher every year, and 2025 vs 2021 gives z = 2.42.
+   - Returns rose from **6.62% of all orders placed (2021) to 7.15% (2025)**. They were flat or higher every year, and 2025 vs 2021 gives z = 2.42. On the dashboard's Return Rate definition (returned ÷ recognised + returned), that is **7.40% → 8.00%**.
    - Returned orders are bigger baskets: AOV $1,392 vs $1,270 (Q01).
    - In 2025, returns took **$2.76M** (1,972 orders). **$1.39M** of that (982 orders, $0.59M profit before tax) was returned for operational reasons.
    - Wrong Product is the largest single reason (13.1%, Q20).
@@ -57,10 +57,10 @@ Phase 8. Every number below comes from a query in [`sql/08_analytical_queries.sq
 5. **Business implication.** Returns are the largest recurring leak that operations can act on. The rise is small per year but steady, and it falls on the most valuable orders.
 6. **Recommended action.**
    - Run a root-cause review of Wrong Product and Damaged/Defective returns by warehouse and supplier. The fields exist in `fact_orders` and `dim_fulfillment`.
-   - Set a return-rate target of ≤ 6.6% (the 2021 level).
+   - Set a target of getting back to the 2021 level: Return Rate ≤ 7.4% on the dashboard definition (6.6% of all orders).
    - Put the return rate on the monthly watchlist with a control limit.
 7. **Expected business impact.** These are scenarios; they assume the returned customer would have kept the order.
-   - **Return rate back to 2021's 6.62%:** 0.52 points × 27,598 orders placed in 2025 ≈ 144 fewer returns × $1,400 average returned order ≈ **$0.20M net sales a year**, ≈ $86K profit before tax.
+   - **Returns back to 2021's 6.62% of orders placed:** 0.52 points × 27,598 orders placed in 2025 ≈ 144 fewer returns × $1,400 average returned order ≈ **$0.20M net sales a year**, ≈ $86K profit before tax.
    - **10% fewer operational returns:** 98 orders, **$139K net sales**, $59K profit before tax.
 
 ## 3. Paid orders are stuck in Pending
@@ -86,7 +86,7 @@ Phase 8. Every number below comes from a query in [`sql/08_analytical_queries.sq
 2. **Data evidence.** [Q16](sql_analysis.md) (margin by discount band, all years), [Q27](sql_analysis.md) (2025 bases), [Q13](sql_analysis.md) (discount rate by category).
 3. **Analytical method.** Order lines grouped by discount depth; margin as a ratio of sums; share of loss-making lines (merchandise value below product cost).
 4. **Key finding.**
-   - Margin falls with every step of discount: 49.6% at 0–10%, 11.5% at 40%+ (reported, Q16).
+   - Margin falls with every step of discount: before tax, 45.1% at 0–10% down to 2.3% at 40%+ (reported margin: 49.6% to 11.5%, Q16).
    - In 2025, lines at 40%+ brought **$2.09M (7.3% of revenue) but $41K of profit before tax (0.4%)**.
    - 1,438 of those lines lost money, **−$149K** in total.
    - Discount rates are the same in every category (Q13) and every price band (Q22), so discounting is not targeted.
@@ -221,7 +221,7 @@ A watchlist for the Executive page. Thresholds are proposals, based on the varia
 
 | Metric | 2025 | Trend / test | Watch threshold | Source |
 |---|---|---|---|---|
-| Return rate | 7.15% | Up from 6.62% in 2021, z = 2.42 | > 7.0% for a quarter | Q26 |
+| Return Rate (dashboard definition) | 8.00% | Up from 7.40% in 2021, z = 2.42 | > 7.8% for a quarter | Q26 |
 | Paid orders still Pending | 404 ($0.51M) | Same pattern every year | Any order Pending > 14 days | Q26, Q27 |
 | Share of revenue at 40%+ discount | 7.3% | Loss-making lines −$149K | > 5% of revenue; any line below cost | Q16, Q27 |
 | Margin before Tax % | 36.0% | Replaces reported 41.4% | Country gap > 2 points | Q25 |

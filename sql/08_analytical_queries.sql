@@ -270,7 +270,7 @@ LIMIT 10;
 -- @question Q7: What do deeper discounts do to margin and basket size?
 -- @logic Bucket recognised order lines by their line discount rate and compare margin and average line value. Line-level discount is the source's own discount_rate.
 -- @decision Discount guardrails: the discount depth beyond which lines stop making money.
--- @finding Margin falls steadily with discount depth: 49.6% for 0-10% discounts, 37.6% at 20-30%, 29.0% at 30-40% and 11.5% at 40%+. In the 40%+ band, 18.1% of lines lose money, against at most 1.1% in every band below 40%. Deeper-discount lines also carry more units (3.3 vs 1.9 per line), which is an association, not proof that discounts drive volume. These are reported margins, which include sales tax (Q25); before tax the 40%+ band earned only 2% in 2025 (Q27). A cap at 40% would remove most loss-making lines (7.4% of lines, $10.5M of sales sit above it); its effect on volume needs a controlled test.
+-- @finding Margin falls steadily with discount depth: 49.6% for 0-10% discounts, 37.6% at 20-30%, 29.0% at 30-40% and 11.5% at 40%+. In the 40%+ band, 18.1% of lines lose money, against at most 1.1% in every band below 40%. Deeper-discount lines also carry more units (3.3 vs 1.9 per line), which is an association, not proof that discounts drive volume. These are reported margins, which include sales tax (Q25). Before tax the fall is steeper: 45.1% at 0-10% down to 2.3% at 40%+ (2.0% of net sales in 2025, Q27). A cap at 40% would remove most loss-making lines (7.4% of lines, $10.5M of sales sit above it); its effect on volume needs a controlled test.
 SELECT CASE WHEN fs.discount_rate = 0     THEN '0%'
             WHEN fs.discount_rate < 0.10  THEN '0-10%'
             WHEN fs.discount_rate < 0.20  THEN '10-20%'
@@ -281,6 +281,7 @@ SELECT CASE WHEN fs.discount_rate = 0     THEN '0%'
        round(count(*)::numeric / sum(count(*)) OVER (), 4)         AS line_share,
        sum(fs.net_sales)                                           AS net_sales,
        round(sum(fs.profit) / sum(fs.net_sales), 4)                AS profit_margin,
+       round(sum(fs.merchandise_sales - fs.product_cost) / sum(fs.merchandise_sales), 4) AS margin_before_tax,
        round(sum(fs.quantity)::numeric / count(*), 2)              AS avg_units_per_line,
        round(count(*) FILTER (WHERE fs.profit < 0)::numeric / count(*), 4) AS loss_making_line_share
 FROM dw.fact_sales fs
@@ -500,9 +501,9 @@ ORDER BY (g.country IS NULL), reported_margin DESC;
 
 -- @query Q26 Order outcomes by year: is the return rate rising?
 -- @question Q7: Which operational rates are moving, and is the movement bigger than chance?
--- @logic Share of all orders placed in each year that ended Recognised, Returned, Cancelled or Pending, plus the split of pending orders by payment status. z compares each year's rate with 2021 (two-proportion test with a pooled rate).
+-- @logic Share of all orders placed in each year that ended Recognised, Returned, Cancelled or Pending; for returns also the dashboard's Return Rate KPI (returned / (recognised + returned)); plus the split of pending orders by payment status. z compares each year's rate with 2021 (two-proportion test with a pooled rate).
 -- @decision Which operational metrics belong on the management watchlist.
--- @finding The return rate rose from 6.62% of orders in 2021 to 7.15% in 2025, up or flat every year (2025 vs 2021: z = 2.42). The cancellation rate peaked at 6.35% in 2024 (z = 2.45) and fell back to 5.89% in 2025 (z = 0.22), so it has no lasting trend. About 4.7%-5.0% of orders are still Pending in every year, including 2021, so pending orders are stuck, not on their way to completion; of the 1,327 pending orders from 2025, 404 are marked Paid and 392 have a failed payment.
+-- @finding Returns rose from 6.62% of all orders placed in 2021 to 7.15% in 2025, up or flat every year (2025 vs 2021: z = 2.42). On the dashboard's Return Rate definition (returned / (recognised + returned)) that is 7.40% to 8.00%. The cancellation rate peaked at 6.35% in 2024 (z = 2.45) and fell back to 5.89% in 2025 (z = 0.22), so it has no lasting trend. About 4.7%-5.0% of orders are still Pending in every year, including 2021, so pending orders are stuck, not on their way to completion; of the 1,327 pending orders from 2025, 404 are marked Paid and 392 have a failed payment.
 WITH y AS (
     SELECT d.year_number, s.status_group, count(*) AS orders,
            count(*) FILTER (WHERE s.payment_status = 'Paid')   AS paid,
@@ -522,10 +523,13 @@ WITH y AS (
 SELECT r.status_group, r.year_number, r.orders, round(r.rate, 4) AS rate,
        round(r.rate - b.rate_2021, 4) AS change_vs_2021,
        round((r.rate - b.rate_2021) / sqrt(p.pooled * (1 - p.pooled) * (1.0 / r.year_orders + 1.0 / b.year_orders_2021)), 2) AS z_vs_2021,
+       CASE WHEN r.status_group = 'Returned'
+            THEN round(r.orders::numeric / (r.orders + rec.orders), 4) END AS return_rate_kpi,
        CASE WHEN r.status_group = 'Pending' THEN r.paid END            AS pending_paid,
        CASE WHEN r.status_group = 'Pending' THEN r.payment_failed END  AS pending_payment_failed
 FROM r
 JOIN b USING (status_group)
+JOIN r rec ON rec.year_number = r.year_number AND rec.status_group = 'Recognised'
 CROSS JOIN LATERAL (SELECT (r.orders + b.orders_2021)::numeric / (r.year_orders + b.year_orders_2021) AS pooled) p
 ORDER BY r.status_group, r.year_number;
 
