@@ -128,3 +128,13 @@ CALCULATETABLE (
     dim_sales_channel[sales_channel] = "Mobile App",
     dim_date[year_number] = 2025
 )
+
+// ---- R14. Profit before tax by country (tax is not profit)
+EVALUATE
+SUMMARIZECOLUMNS (
+    dim_geography[country],
+    "Gross Profit", [Gross Profit], "Tax Collected", [Tax Collected],
+    "Profit before Tax", [Profit before Tax],
+    "Profit Margin %", [Profit Margin %], "Margin before Tax %", [Margin before Tax %]
+)
+ORDER BY [Profit Margin %] DESC

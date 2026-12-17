@@ -53,6 +53,8 @@ Every KPI has one definition. The SQL analytical layer (Phase 5) and Power BI me
 | Merchandise Sales | Net sales excluding tax and shipping | `SUM(fact_orders.merchandise_sales)` where recognised |
 | Gross Profit | Σ profit of recognised orders (source definition: net − shipping − product cost) | `SUM(fact_orders.profit)` where recognised |
 | Profit Margin % | Gross Profit ÷ Net Sales | ratio of sums (never average row margins) |
+| Profit before Tax | Gross Profit − tax collected (added in Phase 8: the source's profit includes sales tax, which is 23% of it; see [Q25](sql_analysis.md)) | `SUM(profit − tax_amount)` where recognised |
+| Margin before Tax % | Profit before Tax ÷ Merchandise Sales; use it to compare countries, whose tax rates differ | ratio of sums |
 | Orders | Count of recognised orders | `COUNT(*)` of `fact_orders` where recognised |
 | Average Order Value (AOV) | Net Sales ÷ Orders | ratio of sums |
 | Active Customers | Distinct customers with ≥ 1 recognised order in the period | `COUNT(DISTINCT customer_key)` where recognised |

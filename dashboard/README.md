@@ -7,7 +7,7 @@ The report is built in **Power BI Desktop on Windows**, connected directly to th
 | [`page_specs.md`](page_specs.md) | the 5 pages: every visual, its fields and measures, with wireframes |
 | [`wireframes/`](wireframes/) | layout sketches of the 5 pages (16:9) |
 | [`power_query.m`](power_query.m) | Power Query (M) for all 14 tables: columns, types, the discount band |
-| [`measures.dax`](measures.dax) | all 45 DAX measures; also a DAX query that adds them in one step |
+| [`measures.dax`](measures.dax) | all 48 DAX measures; also a DAX query that adds them in one step |
 | [`reconciliation.md`](reconciliation.md) | expected values (from SQL) that the report must show |
 | [`reconciliation_queries.dax`](reconciliation_queries.dax) | the DAX queries that produce those values in Power BI |
 | [`theme.json`](theme.json) | report theme: colour-blind-checked palette, page background, borders |
@@ -107,8 +107,8 @@ Prerequisites: [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 
 | Folder | Measures | Format |
 |---|---|---|
-| Sales | Net Sales, Merchandise Sales, Gross Profit, AOV, Order Value (all statuses) | Currency, 2 decimals (cards: display units Millions where the value is large) |
-| Sales | Profit Margin %, Discount Rate | Percentage, 1 decimal |
+| Sales | Net Sales, Merchandise Sales, Gross Profit, Tax Collected, Profit before Tax, AOV, Order Value (all statuses) | Currency, 2 decimals (cards: display units Millions where the value is large) |
+| Sales | Profit Margin %, Margin before Tax %, Discount Rate | Percentage, 1 decimal |
 | Sales | Orders | Whole number |
 | Time intelligence | Net Sales PM / PY / YTD, Gross Profit PY, Orders PY | as the base measure |
 | Time intelligence | … MoM %, … YoY % | Percentage, 1 decimal |

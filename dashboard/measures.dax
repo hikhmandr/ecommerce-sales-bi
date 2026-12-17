@@ -38,6 +38,17 @@ DEFINE
         )
     MEASURE _Measures[Profit Margin %] =
         DIVIDE ( [Gross Profit], [Net Sales] )
+    // The source's profit includes sales tax (net sales - shipping - product cost).
+    // Tax is passed on to governments, so compare markets on profit before tax.
+    MEASURE _Measures[Tax Collected] =
+        CALCULATE (
+            SUM ( fact_orders[tax_amount] ),
+            KEEPFILTERS ( dim_order_status[is_revenue_recognised] = TRUE () )
+        )
+    MEASURE _Measures[Profit before Tax] =
+        [Gross Profit] - [Tax Collected]
+    MEASURE _Measures[Margin before Tax %] =
+        DIVIDE ( [Profit before Tax], [Merchandise Sales] )
     MEASURE _Measures[Orders] =
         CALCULATE (
             COUNTROWS ( fact_orders ),

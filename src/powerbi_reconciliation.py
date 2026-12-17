@@ -236,6 +236,21 @@ SELECT (SELECT sum(net_sales) FROM o WHERE order_year = 2025) AS "Net Sales",
        (SELECT count(DISTINCT customer_key) FROM o WHERE order_year = 2025) AS "Active Customers",
        (SELECT round(sum(net_sales) FILTER (WHERE order_year = 2025)
                      / sum(net_sales) FILTER (WHERE order_year = 2024) - 1, 4) FROM o) AS "Net Sales YoY %\""""),
+    Check("R14", "Profit before tax by country (tax is not profit)", "Geographic Analysis",
+          """EVALUATE
+SUMMARIZECOLUMNS (
+    dim_geography[country],
+    "Gross Profit", [Gross Profit], "Tax Collected", [Tax Collected],
+    "Profit before Tax", [Profit before Tax],
+    "Profit Margin %", [Profit Margin %], "Margin before Tax %", [Margin before Tax %]
+)
+ORDER BY [Profit Margin %] DESC""",
+          """SELECT g.country, sum(o.profit) AS "Gross Profit", sum(o.tax_amount) AS "Tax Collected",
+       sum(o.profit - o.tax_amount) AS "Profit before Tax",
+       round(sum(o.profit) / sum(o.net_sales), 4) AS "Profit Margin %",
+       round(sum(o.profit - o.tax_amount) / sum(o.merchandise_sales), 4) AS "Margin before Tax %"
+FROM mart.v_recognised_orders o JOIN dw.dim_geography g USING (geography_key)
+GROUP BY 1 ORDER BY 5 DESC"""),
 ]
 
 
