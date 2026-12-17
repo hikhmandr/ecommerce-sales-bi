@@ -65,4 +65,5 @@ def test_presentation_builds_from_the_warehouse(monkeypatch):
     prs = build_deck.build(build_deck.load_data())
     assert len(prs.slides) == 15
     texts = " ".join(sh.text_frame.text for s in prs.slides for sh in s.shapes if sh.has_text_frame)
-    assert "$144,195,838.50" in texts and "None" not in texts
+    assert "$144,195,838.50" in texts
+    assert not re.search(r"\bNone\b(?! of)|\bnan\b", texts), "a missing value reached a slide"
