@@ -12,6 +12,7 @@
 --                still catches the problem getting WORSE.
 --   @description what the rule protects
 --
+-- layer: staging
 -- The file also runs as plain SQL:  psql -f sql/03_data_quality.sql
 -- =====================================================================
 
@@ -54,7 +55,7 @@ SELECT CASE WHEN (SELECT sum(net_sales) FROM staging.orders)
 
 -- @rule STG_REC_02
 -- @severity ERROR
--- @description Allocated line amounts sum EXACTLY to the order header (all 6 money columns), for every order
+-- @description Allocated line amounts sum EXACTLY to the order header (all 7 money columns incl. profit), for every order
 WITH lines AS (
     SELECT order_id,
            sum(gross_sales) AS gross_sales, sum(discount_amount) AS discount_amount,
@@ -65,9 +66,8 @@ WITH lines AS (
 )
 SELECT count(*) AS violations
 FROM staging.orders o JOIN lines l USING (order_id)
-WHERE (o.gross_sales, o.discount_amount, o.tax_amount, o.shipping_cost, o.net_sales, o.product_cost)
-   IS DISTINCT FROM (l.gross_sales, l.discount_amount, l.tax_amount, l.shipping_cost, l.net_sales, l.product_cost)
-   OR abs(o.profit - l.profit) > 0.02;   -- header profit is source-rounded; line profit is derived
+WHERE (o.gross_sales, o.discount_amount, o.tax_amount, o.shipping_cost, o.net_sales, o.product_cost, o.profit)
+   IS DISTINCT FROM (l.gross_sales, l.discount_amount, l.tax_amount, l.shipping_cost, l.net_sales, l.product_cost, l.profit);
 
 -- @rule STG_REC_03
 -- @severity ERROR
@@ -78,11 +78,14 @@ SELECT CASE WHEN (SELECT sum(net_sales) FROM staging.orders)
 
 -- @rule STG_REC_04
 -- @severity ERROR
--- @description On reconciled orders, allocation must not change any line (allocated = source, ±0.05)
+-- @description On reconciled orders, allocation must not change ANY money column of any line (allocated = source, exact)
 SELECT count(*) AS violations
 FROM staging.order_items
 WHERE NOT is_allocated
-  AND abs(net_sales - source_net_sales) > 0.05;
+  AND (gross_sales, discount_amount, tax_amount, shipping_cost, net_sales, product_cost, profit)
+      IS DISTINCT FROM
+      (source_gross_sales, source_discount_amount, source_tax_amount, source_shipping_cost,
+       source_net_sales, source_product_cost, source_profit);
 
 -- @rule STG_REC_05
 -- @severity ERROR
@@ -138,9 +141,16 @@ WHERE order_date NOT BETWEEN DATE '2021-01-01' AND DATE '2025-12-31';
 
 -- @rule STG_RULE_08
 -- @severity ERROR
--- @description After cent allocation every line still satisfies net = gross - discount + tax + shipping (±0.05)
+-- @description Every line satisfies net = gross - discount + tax + shipping exactly (derived after allocation)
 SELECT count(*) AS violations FROM staging.order_items
-WHERE abs(gross_sales - discount_amount + tax_amount + shipping_cost - net_sales) > 0.05;
+WHERE net_sales <> gross_sales - discount_amount + tax_amount + shipping_cost;
+
+-- @rule STG_RULE_09
+-- @severity ERROR
+-- @description No allocated line is economically impossible (negative amounts, discount above gross)
+SELECT count(*) AS violations FROM staging.order_items
+WHERE least(gross_sales, discount_amount, tax_amount, shipping_cost, net_sales, product_cost) < 0
+   OR discount_amount > gross_sales;
 
 -- ---------------------------------------------------------------- known source issues (monitored)
 -- @rule DQ_01_UNRECONCILED_ORDERS

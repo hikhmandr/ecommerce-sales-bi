@@ -8,21 +8,21 @@ How raw data becomes the trusted **staging** layer, the decisions behind each ru
 data/raw/*.csv ──extract.py──▶ raw.*  (TEXT, checksummed) ──clean.py──▶ staging.* (typed, constrained)
                                                                │
                                                                ├─▶ audit.rejected_records  (rows failing a rule + reason)
-                                                               └─▶ validate.py ──▶ audit.dq_results (22 rules)
+                                                               └─▶ validate.py ──▶ audit.dq_results (23 staging rules)
 ```
 
 | Command | What it does | Idempotent? |
 |---|---|---|
 | `python -m src.extract` | Lands CSVs as TEXT after checksum and row-count checks | Yes: unchanged files are skipped |
 | `python -m src.clean` | Types, cleans, applies rules, allocates, and replaces staging in **one transaction** | Yes: a rerun produced byte-identical tables (MD5 of all 4 tables) |
-| `python -m src.validate` | Runs the rule catalogue `sql/03_data_quality.sql`; exits 1 if an ERROR rule fails | Yes: read-only, appends results |
+| `python -m src.validate` | Runs the rule catalogues `sql/03_data_quality.sql` (staging) and `sql/06_dw_quality.sql` (warehouse); exits 1 if an ERROR rule fails | Yes: read-only, appends results |
 
 ## 2. Decisions taken (approved before implementation)
 
 | # | Decision | Why |
 |---|---|---|
 | D1 | **Order header is the revenue source of truth** | It reproduces the publisher's total ($177,134,263.74) to the cent; line totals over-state it by $15,264,613.55 |
-| D2 | **Header amounts are allocated to lines in proportion to each line's source net sales** | Product analysis keeps all 138,116 orders, and product totals add up to company revenue |
+| D2 | **For the 11,226 unreconciled orders, header amounts are allocated to lines in proportion to each line's source net sales**; reconciled orders keep their source lines | Product analysis keeps all 138,116 orders, and product totals add up to company revenue |
 | D3 | **Recognised revenue = Completed orders only**; Returned, Cancelled and Pending are kept but excluded | A conservative, standard definition. A bridge to the publisher's all-status total is documented (section 6). |
 | D4 | **SCD Type 1 for all dimensions** | The data has no attribute history (0 changes found). SCD2 would track nothing real. |
 | D5 | **Amounts treated as one reporting currency**; `currency` kept as a label | Values have the same scale in all 7 currencies (DQ-03); FX conversion would distort them |
@@ -30,20 +30,28 @@ data/raw/*.csv ──extract.py──▶ raw.*  (TEXT, checksummed) ──clean.
 
 ## 3. Proportional allocation (D2): method
 
-For each order *o* with lines *i*:
+**Reconciled orders (126,890 orders, 336,313 lines):** lines keep their source values exactly, on every money column. They already sum to the header, so there is nothing to fix (rule `STG_REC_04`, exact comparison of all 7 money columns: 0 lines changed).
+
+**Unreconciled orders (11,226 orders, 61,256 lines):**
 
 ```
-weight_i            = source_net_sales_i / Σ source_net_sales (lines of o)
-allocated_amount_i  = header_amount_o × weight_i        (gross, discount, tax, shipping, net, cost)
-allocated_profit_i  = allocated_net_i − allocated_shipping_i − allocated_cost_i   (source definition)
+weight_i               = source_net_sales_i / Σ source_net_sales (lines of the order)
+allocated_component_i  = header_component × weight_i      for gross, discount, tax, shipping, cost
+net_sales_i            = gross_i − discount_i + tax_i + shipping_i       (derived)
+profit_i               = net_sales_i − shipping_i − cost_i               (derived, source definition)
 ```
 
-- **Cent-exact.** Amounts are split in integer cents with the *largest-remainder* method (`allocate_cents` in `src/clean.py`), so lines sum **exactly** to the header. No rounding drift remains.
-- **No effect on clean orders.** For the 126,890 reconciled orders, allocation leaves every line unchanged (rule `STG_REC_04`).
-- **Audit trail.** The original line values stay in `source_*` columns, and `is_allocated` marks the 61,256 lines of the 11,226 adjusted orders.
+- **Cent-exact.** Components are split in integer cents with the *largest-remainder* method (`allocate_cents` in `src/clean.py`), so each one sums **exactly** to the header. Net and profit are derived, and the header formulas hold to the cent on all 138,116 orders, so net and profit also sum exactly to the header (`STG_REC_02`, all 7 columns).
+- **Consistent lines.** One factor per line for all components means a line can never have a discount larger than its gross or a negative amount (`STG_RULE_09`). The source formulas hold exactly on every line (`STG_RULE_08`).
+- **Audit trail.** The original line values stay in `source_*` columns, and `is_allocated` marks the 61,256 adjusted lines.
 - **Units are not allocated.** `quantity` stays as recorded on the line. Unit counts for the 11,226 orders therefore come from the lines, not the header, which is documented as a known limit.
 
-**Does allocation bias product analysis?** No measurable bias:
+### How the method was arrived at (two defects caught by the rules)
+
+1. **First version:** every line, including reconciled orders, was scaled by its net share. Net sales stayed exact, but gross, discount, tax and cost were **redistributed between lines of correct orders**. For example, `ORD-301242` line 1's profit changed from 172.12 to 128.42. The rule at the time only compared net sales, so it passed. The problem was found in Phase 4 when checking example records against the source. **Fix:** reconciled orders keep their source lines, and `STG_REC_04` now compares all 7 money columns exactly.
+2. **Second attempt:** each component was allocated by its own source share. Reconciled orders were then exact, but the mismatched orders produced **458 impossible lines** (discount above gross), because components scaled by different factors. The new rule `STG_RULE_09` caught it on the first run. **Fix:** one factor per line on unreconciled orders (the method above).
+
+**Does allocation bias product analysis?**
 
 | Measure | Result |
 |---|---|
@@ -51,6 +59,10 @@ allocated_profit_i  = allocated_net_i − allocated_shipping_i − allocated_cos
 | Top-10 products, source vs allocated ranking | 10 of 10 identical |
 | Top-50 products | 47 of 50 identical |
 | Rank correlation of all 1,175 products | 0.9999 |
+| Overall profit margin | 42.99% (equal to the header; source lines: 42.98%) |
+| Largest change in a category's profit margin | 0.80 pp (Grocery: 55.14% → 54.34%) |
+
+Revenue rankings and shares are unaffected. Category **margins** shift by up to 0.8 pp, because allocated orders take their header's discount and cost mix (the header is the source of truth). Margin comparisons between categories that differ by less than about 1 pp should be read with that in mind.
 
 ![Allocation by category](images/allocation_by_category.png)
 
@@ -73,16 +85,16 @@ A row that fails a rule goes to `audit.rejected_records` with the rule id, reaso
 
 > Bug found and fixed during this phase: on pandas 3, comparing a missing value returns `<NA>`. The first version treated `<NA>` as a failure and wrongly rejected all 24,557 orders without delivery data. The reject helper now treats `<NA>` as "rule not applicable", and a regression test pins this behaviour.
 
-## 5. Rule catalogue results (latest run: 22 / 22 passed)
+## 5. Rule catalogue results (staging: 23 / 23 passed)
 
 | Rule | Severity | Protects | Violations |
 |---|---|---|---:|
 | STG_VOL_01 / 02 | ERROR | raw = staging + rejected (orders / lines) | 0 / 0 |
 | STG_VOL_03 | ERROR | every order has lines | 0 |
 | STG_REC_01 | ERROR | staging net sales = raw net sales | 0 |
-| STG_REC_02 | ERROR | Σ allocated lines = header, all 6 money columns, every order | 0 |
+| STG_REC_02 | ERROR | Σ allocated lines = header, all 7 money columns, every order | 0 |
 | STG_REC_03 | ERROR | header total = publisher Total Revenue | 0 |
-| STG_REC_04 | ERROR | allocation leaves reconciled orders unchanged | 0 |
+| STG_REC_04 | ERROR | reconciled orders unchanged on all 7 money columns (exact) | 0 |
 | STG_REC_05 | ERROR | allocation weights sum to 1 per order | 0 |
 | STG_RULE_01 | ERROR | header net formula | 0 |
 | STG_RULE_02 | ERROR | line profit formula | 0 |
@@ -91,7 +103,8 @@ A row that fails a rule goes to `audit.rejected_records` with the rule id, reaso
 | STG_RULE_05 | ERROR | return reason present ⇔ Returned | 0 |
 | STG_RULE_06 | ERROR | line price = catalog price | 0 |
 | STG_RULE_07 | ERROR | order dates within 2021–2025 | 0 |
-| STG_RULE_08 | ERROR | line net formula still holds after allocation | 0 |
+| STG_RULE_08 | ERROR | line net formula holds exactly after allocation | 0 |
+| STG_RULE_09 | ERROR | no allocated line with a negative amount or discount > gross | 0 |
 | DQ_01 | WARN ≤ 11,226 | unreconciled source orders (handled by D2) | 11,226 |
 | DQ_04 | WARN ≤ 9,462 | returned orders marked "Cancelled" for delivery | 9,462 |
 | DQ_05 | WARN ≤ 1,997 | Pending orders marked Paid | 1,997 |
@@ -120,6 +133,6 @@ The dashboard will report **recognised revenue** and show this bridge, so the di
 ## 7. Known limitations carried forward
 
 - **Simulated data.** Patterns (flat yearly volume, uniform warehouse volumes) reflect the generator, not a market.
-- **Allocation is a modelling choice.** It keeps totals correct, but the true line amounts for the 11,226 orders are unknown.
+- **Allocation is a modelling choice.** It keeps totals correct, but the true line amounts for the 11,226 orders are unknown, and category margins can shift by up to 0.8 pp.
 - **Delivery fields** are unavailable for Returned orders (DQ-04), so delivery KPIs cover Completed orders only.
 - **Geography** is reliable to country/state only; city names are generated.

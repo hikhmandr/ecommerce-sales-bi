@@ -8,7 +8,7 @@ returns a single `violations` number.
 * WARN rule over its threshold   -> logged as a warning (known issue got worse)
 * Results of every rule go to audit.dq_results for trend monitoring.
 
-Usage:  python -m src.validate [sql/03_data_quality.sql ...]
+Usage:  python -m src.validate [rule_file.sql ...]   (default: staging + dw rule files)
 """
 from __future__ import annotations
 
@@ -25,10 +25,13 @@ from src.utils import get_engine, get_logger
 
 log = get_logger("validate")
 
-DEFAULT_RULE_FILES = [PROJECT_ROOT / "sql" / "03_data_quality.sql"]
+DEFAULT_RULE_FILES = [PROJECT_ROOT / "sql" / "03_data_quality.sql",
+                      PROJECT_ROOT / "sql" / "06_dw_quality.sql"]
 # a rule starts at a line "-- @rule RULE_ID" (an upper-case id alone on the line)
 _RULE_SPLIT = re.compile(r"^--\s*@rule\s+(?=[A-Z][A-Z0-9_]*\s*$)", re.MULTILINE)
 _ANNOTATION = re.compile(r"^--\s*@(\w+)\s+(.*)$", re.MULTILINE)
+# optional file-level line "-- layer: dw" names the layer the rules check
+_LAYER = re.compile(r"^--\s*layer:\s*(\w+)", re.MULTILINE)
 
 
 class DataQualityError(RuntimeError):
@@ -70,18 +73,24 @@ def parse_rules(sql_text: str, layer: str) -> list[Rule]:
             raise ValueError(f"rule {meta.get('rule')}: no SQL")
         rules.append(Rule(meta["rule"], severity, int(meta.get("threshold", 0)),
                           meta.get("description", ""), body, layer))
+    _check_unique(rules)
+    return rules
+
+
+def _check_unique(rules: list[Rule]) -> None:
     ids = [r.rule_id for r in rules]
     duplicates = {i for i in ids if ids.count(i) > 1}
     if duplicates:
         raise ValueError(f"duplicate rule ids: {sorted(duplicates)}")
-    return rules
 
 
 def load_rules(files: list[Path]) -> list[Rule]:
     rules: list[Rule] = []
     for path in files:
-        layer = "staging" if "data_quality" in path.stem else path.stem
-        rules.extend(parse_rules(path.read_text(encoding="utf-8"), layer))
+        sql_text = path.read_text(encoding="utf-8")
+        match = _LAYER.search(sql_text)
+        rules.extend(parse_rules(sql_text, match.group(1) if match else "staging"))
+    _check_unique(rules)
     return rules
 
 

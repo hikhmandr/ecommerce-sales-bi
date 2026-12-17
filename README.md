@@ -13,8 +13,8 @@ An end-to-end business intelligence project: raw CSV files → Python ETL → Po
 | 1 | Project selection & business requirements | ✅ Done |
 | 2 | Dataset sourcing & data exploration | ✅ Done ([profile](docs/data_profile.md)) |
 | 3 | Data cleaning & quality assessment | ✅ Done ([report](docs/data_quality_report.md)) |
-| 4 | Data warehouse & dimensional modeling | ⏳ Next |
-| 5 | SQL development | ⬜ |
+| 4 | Data warehouse & dimensional modeling | ✅ Done ([design](docs/data_warehouse.md)) |
+| 5 | SQL development | ⏳ Next |
 | 6 | Python ETL pipeline (full) | ⬜ |
 | 7 | Power BI dashboard | ⬜ |
 | 8 | Business insights | ⬜ |
@@ -36,30 +36,47 @@ An online retailer sells across 4 sales channels and 7 countries. Its order-leve
 
 [E-Commerce Sales Analytics Dataset](https://www.kaggle.com/datasets/datascikhan/e-commerce-sales-and-customer-analytics) (Kaggle). It has 138,116 orders, 397,569 order lines, 25,000 customers and 1,175 products in 4 related CSV files. Details are in [data/README.md](data/README.md).
 
+## Data warehouse
+
+A star schema in PostgreSQL with **two facts at different grains** sharing **9 conformed dimensions**:
+
+- `fact_orders`: one row per order (138,116). Used for revenue, orders, customers, delivery, ratings and returns.
+- `fact_sales`: one row per order line (397,569). Used for product, category and brand analysis.
+
+![Star schema](warehouse/star_schema.png)
+
+- Surrogate keys, Unknown (-1) members, SCD Type 1, and junk dimensions for status and fulfillment.
+- Customer **cohort month** and a derived **order sequence** support retention and new-vs-returning analysis.
+- The load is **idempotent**: a rerun writes 0 rows, and attribute changes overwrite in place (tested).
+- **No double counting:** both facts return the same recognised revenue ($144,195,838.50). Joining the facts directly would inflate it 3.46×, and that pattern is documented and tested.
+
+Design: [docs/data_warehouse.md](docs/data_warehouse.md) · Dictionary: [docs/data_dictionary.md](docs/data_dictionary.md) · ERD: [warehouse/erd.png](warehouse/erd.png)
+
 ## Data quality highlights
 
-- **8.13% of orders (11,226)** have line items that add up to more than the order header, by **$15.26M** in total. The header matches the publisher's revenue figure to the cent, so it is the source of truth. Header amounts are **allocated to lines in proportion, in exact cents**, so product revenue adds up to company revenue. This changes no category's share by more than 0.03 pp.
-- The precomputed **customer lifetime value and order counts are wrong on 37.85% of rows**. They were dropped and will be recomputed from the order history.
-- **22 automated data-quality rules** (15 blocking) run on every load, and their results are stored in `audit.dq_results`. Tests corrupt the data on purpose to prove each key rule fires.
+- **8.13% of orders (11,226)** have line items that add up to more than the order header, by **$15.26M** in total. The header matches the publisher's revenue figure to the cent, so it is the source of truth. For those orders, header amounts are **allocated to lines in proportion, in exact cents**. Lines of correct orders stay exactly as in the source.
+- The precomputed **customer lifetime value and order counts are wrong on 37.85% of rows**. They were dropped and are recomputed from the order history.
+- **36 automated data-quality rules** (staging and warehouse; 30 blocking) run on every load, and results are stored in `audit.dq_results`. Tests corrupt the data on purpose to prove the rules fire. Two flawed versions of the allocation method were found during development, one by checking example records against the source and one by a rule, and both now have permanent rules and tests (see the [report](docs/data_quality_report.md#how-the-method-was-arrived-at-two-defects-caught-by-the-rules)).
 - **Recognised revenue (Completed orders) is $144,195,838.50**, with a documented bridge to the publisher's all-status total of $177,134,263.74.
 
 Details: [data profile](docs/data_profile.md) · [data quality report](docs/data_quality_report.md)
 
 ## Tech stack
 
-Python (pandas, NumPy, SQLAlchemy, psycopg) · PostgreSQL 16 · SQL · Power BI Desktop · pytest · Git/GitHub · Markdown
+Python (pandas, NumPy, SQLAlchemy, psycopg) · PostgreSQL 16 · SQL · Graphviz · Power BI Desktop · pytest · Git/GitHub · Markdown
 
 ## Repository structure
 
 ```
 ├── data/            raw/ (git-ignored CSVs + manifest.json), processed/
 ├── notebooks/       01_data_exploration.ipynb, 02_data_quality_analysis.ipynb
-├── src/             config.py, utils.py, audit.py, extract.py, clean.py, validate.py
-├── sql/             00_raw_and_audit.sql, 01_data_exploration.sql,
-│                    02_staging_schema.sql, 03_data_quality.sql
-├── tests/           test_extract.py, test_clean.py, test_validate.py
-├── docs/            business_requirements.md, data_profile.md, data_quality_report.md, images/
-├── warehouse/       (Phase 4: ERD, star schema)
+├── src/             config.py, utils.py, audit.py, extract.py, clean.py, validate.py, docs_gen.py
+├── sql/             00_raw_and_audit.sql, 01_data_exploration.sql, 02_staging_schema.sql,
+│                    03_data_quality.sql, 04_create_dw_schema.sql, 05_load_dw.sql, 06_dw_quality.sql
+├── tests/           test_extract.py, test_clean.py, test_validate.py, test_dw.py
+├── docs/            business_requirements.md, data_profile.md, data_quality_report.md,
+│                    data_warehouse.md, data_dictionary.md (generated), images/
+├── warehouse/       star_schema.png, erd.png (+ .dot sources; generated)
 ├── dashboard/       (Phase 7: Power BI file + screenshots)
 ├── docker-compose.yml, requirements.txt, .env.example
 ```
@@ -102,14 +119,26 @@ Python (pandas, NumPy, SQLAlchemy, psycopg) · PostgreSQL 16 · SQL · Power BI 
    jupyter nbconvert --to notebook --execute --inplace notebooks/01_data_exploration.ipynb
    ```
 
-6. Clean into the staging layer and run the data-quality rules (validate exits with code 1 if a blocking rule fails):
+6. Clean into the staging layer, build and load the warehouse, then run all data-quality rules (validate exits with code 1 if a blocking rule fails). An orchestrated one-command pipeline arrives in Phase 6.
 
    ```bash
    python -m src.clean
    ```
 
    ```bash
+   psql -f sql/04_create_dw_schema.sql
+   ```
+
+   ```bash
+   psql -1 -f sql/05_load_dw.sql
+   ```
+
+   ```bash
    python -m src.validate
+   ```
+
+   ```bash
+   python -m src.docs_gen
    ```
 
    ```bash

@@ -10,8 +10,10 @@ What this step does
    lines always stay consistent.
 4. Standardises: trims text, blank -> NULL, drops source fields proven stale
    (DQ-02), derives delivery status from days (DQ-07), adds DQ flags.
-5. DQ-01: allocates each order header's amounts to its lines in proportion to
-   each line's source net_sales, in whole cents, so lines sum exactly to the header.
+5. DQ-01: for the orders whose lines do not sum to the header, allocates the header
+   amounts to the lines in proportion to each line's share of source net sales, in
+   whole cents; reconciled orders keep their source line values. Net and profit are
+   derived per line. Lines sum exactly to the header for every order.
 6. Replaces the staging tables in ONE transaction (full refresh): a failure
    leaves the previous staging data untouched, and a rerun gives identical results.
 
@@ -37,6 +39,7 @@ PAYMENT_STATUSES = {"Paid", "Pending", "Failed", "Refunded"}
 RECOGNISED_STATUS = "Completed"          # business rule: revenue = Completed orders only
 RECONCILE_TOLERANCE = 0.05               # header vs sum(lines), in currency units
 MONEY_COLUMNS = ["gross_sales", "discount_amount", "tax_amount", "shipping_cost", "net_sales", "product_cost"]
+COMPONENT_COLUMNS = ["gross_sales", "discount_amount", "tax_amount", "shipping_cost", "product_cost"]  # net/profit derived
 
 # Source fields deliberately NOT carried into staging (see docs/data_quality_report.md)
 DROPPED_ORDER_FIELDS = {
@@ -275,7 +278,8 @@ def clean_order_items(raw: pd.DataFrame, orders: pd.DataFrame, valid_products: s
 
 
 def allocate_lines(lines: pd.DataFrame, orders: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """DQ-01: allocate header amounts to lines. Returns (items, per-order reconciliation info)."""
+    """DQ-01: allocate header amounts to lines. Returns (items, per-order reconciliation info).
+    `allocation_weight` records the line's share of source net sales (informational)."""
     lines = lines.sort_values(["order_id", "line_number"]).reset_index(drop=True)
     hdr = orders.set_index("order_id")
     src_net_sum = lines.groupby("order_id").net_sales.sum()
@@ -298,13 +302,26 @@ def allocate_lines(lines: pd.DataFrame, orders: pd.DataFrame) -> tuple[pd.DataFr
         **{f"source_{c}": lines[c].round(2) for c in MONEY_COLUMNS + ["profit"]},
         "allocation_weight": np.round(np.where(wsum > 0, weights / np.where(wsum > 0, wsum, 1), 0), 8),
     })
-    allocated_cents = {}
-    for col in MONEY_COLUMNS:
+    # Weights per component:
+    #  * reconciled orders: the line's own source value for that component. The header
+    #    equals the sum of the lines, so every line comes out exactly as in the source.
+    #  * unreconciled orders (DQ-01): ONE weight per line for every component (its share
+    #    of source net sales). Scaling all components of a line by the same factor keeps
+    #    the line internally consistent (discount can never exceed gross). Allocating
+    #    each component by its own share was tried first and produced 458 impossible
+    #    lines (rule STG_RULE_09).
+    # Net and profit are DERIVED per line, so the source formulas hold exactly on every
+    # line and, because they hold exactly on every header, lines still sum to the header.
+    reconciled_line = info.is_header_reconciled.reindex(lines.order_id).to_numpy()
+    cents = {}
+    for col in COMPONENT_COLUMNS:
         header_total = to_cents(hdr[col].reindex(lines.order_id))
-        allocated_cents[col] = allocate_cents(header_total, weights, groups)
-        out[col] = allocated_cents[col] / 100
-    out["profit"] = (allocated_cents["net_sales"] - allocated_cents["shipping_cost"]
-                     - allocated_cents["product_cost"]) / 100
+        col_weights = np.where(reconciled_line, lines[col].to_numpy(dtype="float64"), weights)
+        cents[col] = allocate_cents(header_total, col_weights, groups)
+        out[col] = cents[col] / 100
+    net = cents["gross_sales"] - cents["discount_amount"] + cents["tax_amount"] + cents["shipping_cost"]
+    out["net_sales"] = net / 100
+    out["profit"] = (net - cents["shipping_cost"] - cents["product_cost"]) / 100
     out["is_allocated"] = ~info.is_header_reconciled.reindex(lines.order_id).to_numpy()
     return out, info
 
