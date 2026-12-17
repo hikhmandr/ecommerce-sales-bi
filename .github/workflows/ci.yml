@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: bi_user
+          POSTGRES_PASSWORD: ci_only_password
+          POSTGRES_DB: ecommerce_dw
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U bi_user"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Throwaway credentials of the CI service container above; not a secret.
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGDATABASE: ecommerce_dw
+      PGUSER: bi_user
+      PGPASSWORD: ci_only_password
+      LOG_LEVEL: WARNING
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Compile all modules
+        run: python -m compileall -q src tests
+
+      # The Kaggle data is not in the repository, so tests that need the loaded
+      # warehouse skip themselves; unit and orchestration tests run in full.
+      - name: Unit tests
+        run: python -m pytest -o addopts="" -q
+
+      - name: SQL smoke test (every schema, view and query on an empty database)
+        run: scripts/sql_smoke_test.sh
