@@ -1,0 +1,32 @@
+// Architecture and data flow.
+// Render: dot -Tpng -Gdpi=130 warehouse/architecture.dot -o warehouse/architecture.png
+digraph architecture {
+  graph [rankdir=LR, fontname="Helvetica", nodesep=0.5, ranksep=0.42, pad=0.3, newrank=true,
+         label="Architecture and data flow: python -m src.pipeline runs every step from the CSVs to mart", labelloc=t, fontsize=17];
+  node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=12, color="#5b6b7f", margin="0.16,0.09", width=1.7];
+  edge  [color="#5b6b7f", fontname="Helvetica", fontsize=10, fontcolor="#2f3b4c", penwidth=1.2];
+
+  csv     [label=<<b>Kaggle CSVs</b><br/><font point-size="9">4 files · 2021–2025</font>>, fillcolor="#eef2f6"];
+  raw     [label=<<b>raw</b><br/><font point-size="9">source as text</font>>, fillcolor="#fdf0e8"];
+  staging [label=<<b>staging</b><br/><font point-size="9">typed · cleaned<br/>rejects kept</font>>, fillcolor="#fdf0e8"];
+  dw      [label=<<b>dw</b><br/><font point-size="9">star schema<br/>2 facts · 9 dims</font>>, fillcolor="#fbd9c4"];
+  mart    [label=<<b>mart</b><br/><font point-size="9">KPI views · RFM<br/>cohorts · Pareto</font>>, fillcolor="#fbd9c4"];
+  pbi     [label=<<b>Power BI</b><br/><font point-size="9">5 pages · 48 measures<br/>read-only login</font>>, fillcolor="#e3f7f2"];
+  sqlan   [label=<<b>SQL analysis</b><br/><font point-size="9">28 queries with<br/>real output</font>>, fillcolor="#e3f7f2"];
+  ins     [label=<<b>Business insights</b><br/><font point-size="9">11 recommendations</font>>, fillcolor="#e3f7f2"];
+
+  csv -> raw     [label="extract.py\nSHA-256 manifest"];
+  raw -> staging [label="clean.py\nexact-cent allocation"];
+  staging -> dw  [label="load.py\n04/05 SQL upsert"];
+  dw -> mart     [label="07 SQL\nviews"];
+  mart -> pbi    [label="Import"];
+  mart -> sqlan  [label="run_analysis.py"];
+  pbi -> ins; sqlan -> ins;
+
+  dq    [label=<<b>validate.py</b>: 46 data-quality rules (40 blocking)<br/>on staging, dw and mart; results and every pipeline<br/>step are logged in schema <b>audit</b>; a failure stops the run>,
+         shape=note, fillcolor="#fff7e0", color="#c99a00", fontsize=10];
+  raw -> dq [style=invis];
+  dq -> staging [color="#c99a00", style=dashed, arrowhead=none, constraint=false];
+  dq -> dw      [color="#c99a00", style=dashed, arrowhead=none, constraint=false];
+  dq -> mart    [color="#c99a00", style=dashed, arrowhead=none, constraint=false];
+}
