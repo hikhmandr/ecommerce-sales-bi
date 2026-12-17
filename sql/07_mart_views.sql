@@ -201,7 +201,9 @@ WITH cohort_size AS (
          generate_series(0, ((extract(year FROM lm.m) - extract(year FROM cs.cohort_month)) * 12
                              + extract(month FROM lm.m) - extract(month FROM cs.cohort_month))::int) AS n
 )
-SELECT sp.cohort_month, sp.months_since_first,
+SELECT sp.cohort_month,
+       extract(year FROM sp.cohort_month)::int AS cohort_year,
+       sp.months_since_first,
        (sp.cohort_month + make_interval(months => sp.months_since_first))::date AS activity_month,
        sp.cohort_customers,
        count(a.customer_key) AS retained_customers,
@@ -322,5 +324,19 @@ SELECT sum(net_sales)                                 AS net_sales,
         FROM dw.fact_orders f JOIN dw.dim_order_status s USING (order_status_key)) AS cancellation_rate
 FROM mart.v_recognised_orders;
 COMMENT ON VIEW mart.v_kpi_summary IS 'All-time headline KPIs: the numbers Power BI cards must reconcile to';
+
+-- ---------------------------------------------------------------- Power BI import views
+-- Power BI imports through plain views: a connector's navigator may not list
+-- materialized views, and narrow views keep the model small.
+CREATE VIEW mart.v_customer_rfm AS
+SELECT customer_key, recency_days, frequency, monetary, lifetime_profit, avg_order_value,
+       r_score, f_score, m_score, rfm_code, rfm_segment
+FROM mart.customer_rfm;
+COMMENT ON VIEW mart.v_customer_rfm IS 'Power BI import of customer_rfm (1:1 with dim_customer on customer_key)';
+
+CREATE VIEW mart.v_product_abc AS
+SELECT product_key, sales_rank, cumulative_share, abc_class
+FROM mart.v_product_performance;
+COMMENT ON VIEW mart.v_product_abc IS 'Power BI import: all-time sales rank, cumulative share and ABC class per product (1:1 with dim_product)';
 
 ANALYZE mart.customer_rfm;
