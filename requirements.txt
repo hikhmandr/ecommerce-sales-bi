@@ -1,0 +1,10 @@
+pandas==3.0.5
+numpy==2.5.3
+SQLAlchemy==2.1.10
+psycopg[binary]==3.3.10
+python-dotenv==1.2.3
+pytest==9.1.1
+matplotlib==3.11.2
+seaborn==0.13.2
+jupyter==1.1.1
+nbconvert==7.18.0

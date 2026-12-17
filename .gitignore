@@ -1,0 +1,24 @@
+# Secrets
+.env
+
+# Data (raw files are downloaded from Kaggle, see data/README.md)
+data/raw/*.csv
+data/processed/*
+!data/processed/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Logs
+logs/*.log
+
+# Power BI temp / OS files
+*.pbix.bak
+~$*
+.DS_Store
+Thumbs.db

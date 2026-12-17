@@ -1,0 +1,19 @@
+# Local PostgreSQL warehouse. Usage: docker compose up -d
+services:
+  postgres:
+    image: postgres:16
+    container_name: ecommerce_dw
+    environment:
+      POSTGRES_DB: ${PGDATABASE:-ecommerce_dw}
+      POSTGRES_USER: ${PGUSER:-bi_user}
+      POSTGRES_PASSWORD: ${PGPASSWORD:?set PGPASSWORD in .env}
+    ports:
+      - "${PGPORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-bi_user} -d ${PGDATABASE:-ecommerce_dw}"]
+      interval: 5s
+      retries: 10
+volumes:
+  pgdata:
