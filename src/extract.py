@@ -26,7 +26,8 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.engine import Connection, Engine
 
-from src.config import PROJECT_ROOT, get_settings
+from src.audit import ensure_audit_schema, finish_run, start_run
+from src.config import get_settings
 from src.utils import get_engine, get_logger
 
 log = get_logger("extract")
@@ -168,26 +169,6 @@ def land_file(conn: Connection, src: SourceFile, header: list[str], checksum: st
     conn.execute(text(f"COMMENT ON TABLE \"{schema}\".\"{table}\" IS "
                       f"'Raw landing of {src.file_name}; all columns TEXT'"))
     return int(loaded)
-
-
-def ensure_audit_schema(engine: Engine) -> None:
-    ddl = (PROJECT_ROOT / "sql" / "00_raw_and_audit.sql").read_text(encoding="utf-8")
-    with engine.begin() as conn:
-        conn.exec_driver_sql(ddl)
-
-
-def start_run(engine: Engine, step: str) -> int:
-    with engine.begin() as conn:
-        return int(conn.execute(text(
-            "INSERT INTO audit.etl_run_log (pipeline_step) VALUES (:s) RETURNING run_id"),
-            {"s": step}).scalar())
-
-
-def finish_run(engine: Engine, run_id: int, status: str, message: str) -> None:
-    with engine.begin() as conn:
-        conn.execute(text("""UPDATE audit.etl_run_log
-                             SET finished_at = now(), status = :st, message = :m
-                             WHERE run_id = :r"""), {"st": status, "m": message[:2000], "r": run_id})
 
 
 def log_file(engine: Engine, run_id: int, src: SourceFile, checksum: str,
