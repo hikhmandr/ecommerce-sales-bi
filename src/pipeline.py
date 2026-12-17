@@ -12,7 +12,8 @@ Steps
   3. load      staging -> dw star schema (upsert) -> mart views
   4. validate  46 data-quality rules over staging, dw and mart; any blocking
                failure stops the pipeline with exit code 1
-  5. docs      (optional) data dictionary, diagrams, SQL analysis report
+  5. docs      (optional) data dictionary, diagrams, SQL analysis report,
+               Power BI wireframes, page specs and reconciliation values
 
 Incremental behaviour
   The source is a set of full snapshot files, so change is detected per file and
@@ -126,8 +127,10 @@ def _timed(name: str, fn: Callable[[], object], steps: dict) -> object:
 
 
 def _docs() -> None:
-    from src import docs_gen, run_analysis
+    from src import docs_gen, powerbi_reconciliation, powerbi_wireframes, run_analysis
     docs_gen.run()
+    powerbi_wireframes.run()
+    powerbi_reconciliation.run()
     if run_analysis.run(check=True) != 0:
         raise RuntimeError("analysis report has failing queries or missing findings")
 

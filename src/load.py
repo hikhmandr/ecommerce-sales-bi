@@ -10,6 +10,8 @@ each in its own transaction, and records counts in the audit log.
   05_load_dw.sql           always: idempotent upsert, writes only changed rows
   07_mart_views.sql        always: recreates the views and the customer_rfm
                            materialized view (so it is never stale), < 1 second
+  grants                   re-grant SELECT on dw and mart to the read-only Power BI
+                           login, if it exists (src/reporting_access.py)
 
 Usage:  python -m src.load [--rebuild]
 """
@@ -23,6 +25,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from src.audit import tracked_run
+from src.reporting_access import grant_read_access
 from src.config import PROJECT_ROOT
 from src.utils import get_engine, get_logger
 
@@ -101,6 +104,8 @@ def run(rebuild: bool = False) -> dict:
         summary["dw_load_seconds"] = round(run_sql_file(engine, DW_LOAD), 2)
         summary.update(rows_written(engine, before))
         summary["mart_seconds"] = round(run_sql_file(engine, MART_DDL), 2)
+        # rebuilding dw/mart drops grants: give the Power BI login its read access back
+        summary["powerbi_reader_granted"] = grant_read_access(engine)
         with engine.connect() as conn:
             summary.update(conn.execute(text(COUNT_SQL)).mappings().one())
     return summary

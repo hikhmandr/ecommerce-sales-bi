@@ -247,8 +247,10 @@ Where the order was placed. Grain: one row per sales channel.
 | [`v_channel_performance`](#martvchannelperformance) | View | Recognised sales by sales channel x marketing channel; aggregate further with SUM (customers is not additive) |
 | [`v_cohort_retention`](#martvcohortretention) | View | Monthly acquisition cohorts x months since first recognised order: retained customers and retention rate (observed months only) |
 | [`v_country_performance`](#martvcountryperformance) | View | Recognised sales, profit, customers, AOV, share and 2025-vs-2024 growth by country |
+| [`v_customer_rfm`](#martvcustomerrfm) | View | Power BI import of customer_rfm (1:1 with dim_customer on customer_key) |
 | [`v_kpi_summary`](#martvkpisummary) | View | All-time headline KPIs: the numbers Power BI cards must reconcile to |
 | [`v_monthly_kpis`](#martvmonthlykpis) | View | Monthly KPIs on a gap-free month spine: sales, profit, orders, customers, rates, MoM/YoY growth, YTD |
+| [`v_product_abc`](#martvproductabc) | View | Power BI import: all-time sales rank, cumulative share and ABC class per product (1:1 with dim_product) |
 | [`v_product_performance`](#martvproductperformance) | View | Recognised sales, profit and units per product with rank, cumulative share (Pareto) and ABC class (A = first 80% of sales, B = next 15%, C = last 5%) |
 | [`v_recognised_orders`](#martvrecognisedorders) | View | fact_orders filtered to recognised (Completed) orders, with order date attributes |
 | [`v_yearly_kpis`](#martvyearlykpis) | View | Yearly KPIs with year-over-year growth |
@@ -310,6 +312,7 @@ View. Monthly acquisition cohorts x months since first recognised order: retaine
 | Column | Type | Description |
 |---|---|---|
 | `cohort_month` | date |  |
+| `cohort_year` | integer |  |
 | `months_since_first` | integer |  |
 | `activity_month` | date |  |
 | `cohort_customers` | bigint |  |
@@ -335,6 +338,26 @@ View. Recognised sales, profit, customers, AOV, share and 2025-vs-2024 growth by
 | `sales_per_customer` | numeric |  |
 | `sales_share` | numeric |  |
 | `yoy_2025` | numeric |  |
+
+<a id="martvcustomerrfm"></a>
+
+## mart.v_customer_rfm
+
+View. Power BI import of customer_rfm (1:1 with dim_customer on customer_key)
+
+| Column | Type | Description |
+|---|---|---|
+| `customer_key` | integer |  |
+| `recency_days` | integer |  |
+| `frequency` | bigint |  |
+| `monetary` | numeric |  |
+| `lifetime_profit` | numeric |  |
+| `avg_order_value` | numeric |  |
+| `r_score` | integer |  |
+| `f_score` | integer |  |
+| `m_score` | integer |  |
+| `rfm_code` | text |  |
+| `rfm_segment` | text |  |
 
 <a id="martvkpisummary"></a>
 
@@ -387,6 +410,19 @@ View. Monthly KPIs on a gap-free month spine: sales, profit, orders, customers, 
 | `net_sales_prev_year` | numeric |  |
 | `net_sales_yoy` | numeric |  |
 | `net_sales_ytd` | numeric |  |
+
+<a id="martvproductabc"></a>
+
+## mart.v_product_abc
+
+View. Power BI import: all-time sales rank, cumulative share and ABC class per product (1:1 with dim_product)
+
+| Column | Type | Description |
+|---|---|---|
+| `product_key` | integer |  |
+| `sales_rank` | bigint |  |
+| `cumulative_share` | numeric |  |
+| `abc_class` | text |  |
 
 <a id="martvproductperformance"></a>
 

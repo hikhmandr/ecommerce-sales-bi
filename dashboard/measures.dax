@@ -1,0 +1,221 @@
+// =====================================================================
+// measures.dax: every Power BI measure of the e-commerce sales model
+//
+// How to use (Power BI Desktop, DAX query view):
+//   1. Create an empty table named _Measures (Home > Enter data > name it
+//      _Measures > Load). Measures defined below live in it.
+//   2. Open DAX query view, paste this whole file, and click
+//      "Update model: Add new measures" (the CodeLens link above DEFINE).
+//   3. Run it (F5): the EVALUATE at the bottom returns the all-time headline
+//      values; they must match dashboard/reconciliation.md, check R1.
+//   4. Set format strings and display folders as listed in dashboard/README.md.
+//
+// Rules followed (docs/business_requirements.md, section 5):
+//   * revenue KPIs count recognised (Completed) orders only;
+//   * ratios are ratios of sums (DIVIDE), never averages of row ratios;
+//   * KEEPFILTERS keeps the recognised-order filter combined with any status
+//     slicer instead of overwriting it;
+//   * order-level KPIs use fact_orders, product-level KPIs use fact_sales;
+//     the two facts are never related to each other (no double counting).
+// Time intelligence needs dim_date marked as the date table (on full_date).
+// =====================================================================
+DEFINE
+    // ------------------------------------------------------------ Sales (fact_orders)
+    MEASURE _Measures[Net Sales] =
+        CALCULATE (
+            SUM ( fact_orders[net_sales] ),
+            KEEPFILTERS ( dim_order_status[is_revenue_recognised] = TRUE () )
+        )
+    MEASURE _Measures[Merchandise Sales] =
+        CALCULATE (
+            SUM ( fact_orders[merchandise_sales] ),
+            KEEPFILTERS ( dim_order_status[is_revenue_recognised] = TRUE () )
+        )
+    MEASURE _Measures[Gross Profit] =
+        CALCULATE (
+            SUM ( fact_orders[profit] ),
+            KEEPFILTERS ( dim_order_status[is_revenue_recognised] = TRUE () )
+        )
+    MEASURE _Measures[Profit Margin %] =
+        DIVIDE ( [Gross Profit], [Net Sales] )
+    MEASURE _Measures[Orders] =
+        CALCULATE (
+            COUNTROWS ( fact_orders ),
+            KEEPFILTERS ( dim_order_status[is_revenue_recognised] = TRUE () )
+        )
+    MEASURE _Measures[AOV] =
+        DIVIDE ( [Net Sales], [Orders] )
+    MEASURE _Measures[Discount Rate] =
+        DIVIDE (
+            CALCULATE ( SUM ( fact_orders[discount_amount] ),
+                        KEEPFILTERS ( dim_order_status[is_revenue_recognised] = TRUE () ) ),
+            CALCULATE ( SUM ( fact_orders[gross_sales] ),
+                        KEEPFILTERS ( dim_order_status[is_revenue_recognised] = TRUE () ) )
+        )
+    // All statuses: the starting bar of the revenue bridge (waterfall by status_group)
+    MEASURE _Measures[Order Value (all statuses)] =
+        SUM ( fact_orders[net_sales] )
+
+    // ------------------------------------------------------------ Time intelligence
+    MEASURE _Measures[Net Sales PM] =
+        CALCULATE ( [Net Sales], DATEADD ( dim_date[full_date], -1, MONTH ) )
+    MEASURE _Measures[Net Sales MoM %] =
+        DIVIDE ( [Net Sales] - [Net Sales PM], [Net Sales PM] )
+    MEASURE _Measures[Net Sales PY] =
+        CALCULATE ( [Net Sales], SAMEPERIODLASTYEAR ( dim_date[full_date] ) )
+    MEASURE _Measures[Net Sales YoY %] =
+        DIVIDE ( [Net Sales] - [Net Sales PY], [Net Sales PY] )
+    MEASURE _Measures[Net Sales YTD] =
+        TOTALYTD ( [Net Sales], dim_date[full_date] )
+    MEASURE _Measures[Gross Profit PY] =
+        CALCULATE ( [Gross Profit], SAMEPERIODLASTYEAR ( dim_date[full_date] ) )
+    MEASURE _Measures[Gross Profit YoY %] =
+        DIVIDE ( [Gross Profit] - [Gross Profit PY], [Gross Profit PY] )
+    MEASURE _Measures[Orders PY] =
+        CALCULATE ( [Orders], SAMEPERIODLASTYEAR ( dim_date[full_date] ) )
+    MEASURE _Measures[Orders YoY %] =
+        DIVIDE ( [Orders] - [Orders PY], [Orders PY] )
+
+    // ------------------------------------------------------------ Customers
+    MEASURE _Measures[Active Customers] =
+        CALCULATE (
+            DISTINCTCOUNT ( fact_orders[customer_key] ),
+            KEEPFILTERS ( dim_order_status[is_revenue_recognised] = TRUE () )
+        )
+    // first recognised order falls in the period
+    MEASURE _Measures[New Customers] =
+        CALCULATE (
+            DISTINCTCOUNT ( fact_orders[customer_key] ),
+            KEEPFILTERS ( dim_order_status[is_revenue_recognised] = TRUE () ),
+            KEEPFILTERS ( fact_orders[recognised_order_number] = 1 )
+        )
+    // Active - New, so New + Returning = Active in every period (Phase 5 definition)
+    MEASURE _Measures[Returning Customers] =
+        [Active Customers] - [New Customers]
+    MEASURE _Measures[Returning Customer Share] =
+        DIVIDE ( [Returning Customers], [Active Customers] )
+    // customers with 2+ recognised orders inside the current filter context
+    MEASURE _Measures[Repeat Customers] =
+        COUNTROWS ( FILTER ( VALUES ( fact_orders[customer_key] ), [Orders] >= 2 ) )
+    MEASURE _Measures[Repeat Purchase Rate] =
+        DIVIDE ( [Repeat Customers], [Active Customers] )
+    MEASURE _Measures[Net Sales per Customer] =
+        DIVIDE ( [Net Sales], [Active Customers] )
+
+    // ------------------------------------------------------------ RFM / lifetime value (v_customer_rfm, all-time)
+    MEASURE _Measures[RFM Customers] =
+        COUNTROWS ( customer_rfm )
+    MEASURE _Measures[RFM Lifetime Sales] =
+        SUM ( customer_rfm[monetary] )
+    MEASURE _Measures[Average CLV] =
+        AVERAGE ( customer_rfm[monetary] )
+    MEASURE _Measures[RFM Sales Share] =
+        DIVIDE ( [RFM Lifetime Sales], CALCULATE ( [RFM Lifetime Sales], ALL ( customer_rfm ) ) )
+
+    // ------------------------------------------------------------ Cohorts (v_cohort_retention, disconnected table)
+    MEASURE _Measures[Cohort Retention %] =
+        DIVIDE ( SUM ( cohort_retention[retained_customers] ), SUM ( cohort_retention[cohort_customers] ) )
+
+    // ------------------------------------------------------------ Operations
+    MEASURE _Measures[All Orders] =
+        COUNTROWS ( fact_orders )
+    MEASURE _Measures[Returned Orders] =
+        CALCULATE ( COUNTROWS ( fact_orders ), KEEPFILTERS ( dim_order_status[status_group] = "Returned" ) )
+    MEASURE _Measures[Cancelled Orders] =
+        CALCULATE ( COUNTROWS ( fact_orders ), KEEPFILTERS ( dim_order_status[status_group] = "Cancelled" ) )
+    MEASURE _Measures[Return Rate] =
+        DIVIDE ( [Returned Orders], [Returned Orders] + [Orders] )
+    MEASURE _Measures[Cancellation Rate] =
+        DIVIDE ( [Cancelled Orders], [All Orders] )
+    MEASURE _Measures[On-time Delivery Rate] =
+        DIVIDE (
+            CALCULATE ( [Orders], KEEPFILTERS ( fact_orders[delivery_status] IN { "On Time", "Early" } ) ),
+            CALCULATE ( [Orders], KEEPFILTERS ( NOT ISBLANK ( fact_orders[delivery_status] ) ) )
+        )
+    MEASURE _Measures[Average Rating] =
+        CALCULATE (
+            AVERAGE ( fact_orders[customer_rating] ),
+            KEEPFILTERS ( dim_order_status[is_revenue_recognised] = TRUE () )
+        )
+
+    // ------------------------------------------------------------ Product (fact_sales, line grain)
+    MEASURE _Measures[Line Net Sales] =
+        CALCULATE (
+            SUM ( fact_sales[net_sales] ),
+            KEEPFILTERS ( dim_order_status[is_revenue_recognised] = TRUE () )
+        )
+    MEASURE _Measures[Line Gross Profit] =
+        CALCULATE (
+            SUM ( fact_sales[profit] ),
+            KEEPFILTERS ( dim_order_status[is_revenue_recognised] = TRUE () )
+        )
+    MEASURE _Measures[Line Profit Margin %] =
+        DIVIDE ( [Line Gross Profit], [Line Net Sales] )
+    MEASURE _Measures[Units] =
+        CALCULATE (
+            SUM ( fact_sales[quantity] ),
+            KEEPFILTERS ( dim_order_status[is_revenue_recognised] = TRUE () )
+        )
+    MEASURE _Measures[Line Discount Rate] =
+        DIVIDE (
+            CALCULATE ( SUM ( fact_sales[discount_amount] ),
+                        KEEPFILTERS ( dim_order_status[is_revenue_recognised] = TRUE () ) ),
+            CALCULATE ( SUM ( fact_sales[gross_sales] ),
+                        KEEPFILTERS ( dim_order_status[is_revenue_recognised] = TRUE () ) )
+        )
+    MEASURE _Measures[Loss-making Line Share] =
+        DIVIDE (
+            CALCULATE ( COUNTROWS ( fact_sales ),
+                        KEEPFILTERS ( dim_order_status[is_revenue_recognised] = TRUE () ),
+                        KEEPFILTERS ( fact_sales[profit] < 0 ) ),
+            CALCULATE ( COUNTROWS ( fact_sales ),
+                        KEEPFILTERS ( dim_order_status[is_revenue_recognised] = TRUE () ) )
+        )
+    MEASURE _Measures[Sales Share %] =
+        DIVIDE ( [Line Net Sales], CALCULATE ( [Line Net Sales], ALLSELECTED ( dim_product ) ) )
+    // share of sales from products selling at least as much as this one (Pareto curve)
+    MEASURE _Measures[Pareto Cumulative %] =
+        VAR CurrentSales = [Line Net Sales]
+        VAR ProductSales =
+            ADDCOLUMNS ( ALLSELECTED ( dim_product ), "@sales", [Line Net Sales] )
+        RETURN
+            IF (
+                NOT ISBLANK ( CurrentSales ),
+                DIVIDE (
+                    SUMX ( FILTER ( ProductSales, [@sales] >= CurrentSales ), [@sales] ),
+                    SUMX ( ProductSales, [@sales] )
+                )
+            )
+    // class A = products whose higher-selling peers have not yet reached 80% of sales
+    MEASURE _Measures[Products in Class A] =
+        VAR Total = CALCULATE ( [Line Net Sales], ALLSELECTED ( dim_product ) )
+        VAR ProductSales =
+            FILTER (
+                ADDCOLUMNS ( ALLSELECTED ( dim_product ), "@sales", [Line Net Sales] ),
+                NOT ISBLANK ( [@sales] )
+            )
+        VAR WithBefore =
+            ADDCOLUMNS (
+                ProductSales,
+                "@before",
+                    VAR ThisSales = [@sales]
+                    RETURN SUMX ( FILTER ( ProductSales, [@sales] > ThisSales ), [@sales] )
+            )
+        RETURN
+            COUNTROWS ( FILTER ( WithBefore, [@before] < 0.8 * Total ) )
+
+EVALUATE
+    ROW (
+        "Net Sales", [Net Sales],
+        "Gross Profit", [Gross Profit],
+        "Profit Margin %", [Profit Margin %],
+        "Orders", [Orders],
+        "AOV", [AOV],
+        "Active Customers", [Active Customers],
+        "Repeat Purchase Rate", [Repeat Purchase Rate],
+        "Return Rate", [Return Rate],
+        "Cancellation Rate", [Cancellation Rate],
+        "On-time Delivery Rate", [On-time Delivery Rate],
+        "Average Rating", [Average Rating],
+        "Line Net Sales", [Line Net Sales]
+    )
