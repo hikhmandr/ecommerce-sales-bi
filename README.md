@@ -15,8 +15,8 @@ An end-to-end business intelligence project: raw CSV files → Python ETL → Po
 | 3 | Data cleaning & quality assessment | ✅ Done ([report](docs/data_quality_report.md)) |
 | 4 | Data warehouse & dimensional modeling | ✅ Done ([design](docs/data_warehouse.md)) |
 | 5 | SQL development | ✅ Done ([analysis](docs/sql_analysis.md), [tuning](docs/query_optimization.md)) |
-| 6 | Python ETL pipeline (full) | ⏳ Next |
-| 7 | Power BI dashboard | ⬜ |
+| 6 | Python ETL pipeline | ✅ Done ([pipeline](docs/etl_pipeline.md)) |
+| 7 | Power BI dashboard | ⏳ Next |
 | 8 | Business insights | ⬜ |
 | 9 | Documentation & presentation | ⬜ |
 | 10 | Resume & interview prep | ⬜ |
@@ -68,6 +68,14 @@ A reporting layer (`mart` schema, [`sql/07_mart_views.sql`](sql/07_mart_views.sq
 
 [Query tuning](docs/query_optimization.md) is measured with `EXPLAIN ANALYZE` before and after: indexes take single-customer and single-product drill-throughs from 7–12 ms to under 0.2 ms, the materialized RFM view is 20× faster than computing it each time, and a control case shows indexes do **not** help full-table aggregations.
 
+## ETL pipeline
+
+```bash
+python -m src.pipeline
+```
+
+One command runs extract → clean → load (star schema + reporting views) → 46 data-quality checks, with every step recorded in an audit schema. It is **incremental**: unchanged source files are skipped, and if neither the data nor the transformation code changed, the run takes about 4 seconds instead of about 67. When something did change, only changed rows are written. Renaming one product rewrote exactly one warehouse row. Exit codes (0 OK, 1 data-quality failure, 2 error) and an advisory lock make it safe to schedule. CI runs the tests and builds every schema, view and query on an empty PostgreSQL. Details: [docs/etl_pipeline.md](docs/etl_pipeline.md).
+
 ## Data quality highlights
 
 - **8.13% of orders (11,226)** have line items that add up to more than the order header, by **$15.26M** in total. The header matches the publisher's revenue figure to the cent, so it is the source of truth. For those orders, header amounts are **allocated to lines in proportion, in exact cents**. Lines of correct orders stay exactly as in the source.
@@ -86,21 +94,24 @@ Python (pandas, NumPy, SQLAlchemy, psycopg) · PostgreSQL 16 · SQL · Graphviz 
 ```
 ├── data/            raw/ (git-ignored CSVs + manifest.json), processed/
 ├── notebooks/       01_data_exploration.ipynb, 02_data_quality_analysis.ipynb
-├── src/             config.py, utils.py, audit.py, extract.py, clean.py, validate.py, docs_gen.py,
-│                    run_analysis.py, benchmark_queries.py
+├── src/             pipeline.py (orchestrator), extract.py, clean.py, load.py, validate.py,
+│                    audit.py, config.py, utils.py, docs_gen.py, run_analysis.py, benchmark_queries.py
 ├── sql/             00_raw_and_audit.sql, 01_data_exploration.sql, 02_staging_schema.sql,
 │                    03_data_quality.sql, 04_create_dw_schema.sql, 05_load_dw.sql, 06_dw_quality.sql,
 │                    07_mart_views.sql, 08_analytical_queries.sql, 09_mart_quality.sql
-├── tests/           test_extract.py, test_clean.py, test_validate.py, test_dw.py, test_marts.py
+├── tests/           test_extract.py, test_clean.py, test_validate.py, test_dw.py, test_marts.py,
+│                    test_pipeline.py
+├── scripts/         sql_smoke_test.sh (CI: build all SQL on an empty database)
+├── .github/         workflows/ci.yml
 ├── docs/            business_requirements.md, data_profile.md, data_quality_report.md,
-│                    data_warehouse.md, data_dictionary.md, sql_analysis.md, query_optimization.md
-│                    (the last three generated), images/
+│                    data_warehouse.md, etl_pipeline.md, data_dictionary.md, sql_analysis.md,
+│                    query_optimization.md (the last three generated), images/
 ├── warehouse/       star_schema.png, erd.png (+ .dot sources; generated)
 ├── dashboard/       (Phase 7: Power BI file + screenshots)
 ├── docker-compose.yml, requirements.txt, .env.example
 ```
 
-## How to reproduce (so far)
+## How to reproduce
 
 1. Clone the repository and install the Python dependencies (Python 3.11 or newer):
 
@@ -124,59 +135,27 @@ Python (pandas, NumPy, SQLAlchemy, psycopg) · PostgreSQL 16 · SQL · Graphviz 
    ```
 
 4. Download the dataset zip from Kaggle and extract the CSV files into `data/raw/`.
-5. Land the raw data and profile it:
+5. Run the whole pipeline (extract, clean, load, validate) and regenerate the generated docs:
 
    ```bash
-   python -m src.extract
+   python -m src.pipeline --docs
    ```
+
+   Optional: profile the raw data and rerun the notebooks and the query benchmarks.
 
    ```bash
    psql -f sql/01_data_exploration.sql
    ```
 
    ```bash
-   jupyter nbconvert --to notebook --execute --inplace notebooks/01_data_exploration.ipynb
-   ```
-
-6. Clean into the staging layer, build and load the warehouse and the reporting views (07 must run after 04/05, because rebuilding `dw` drops the views that depend on it), then run all data-quality rules (validate exits with code 1 if a blocking rule fails). An orchestrated one-command pipeline arrives in Phase 6.
-
-   ```bash
-   python -m src.clean
-   ```
-
-   ```bash
-   psql -f sql/04_create_dw_schema.sql
-   ```
-
-   ```bash
-   psql -1 -f sql/05_load_dw.sql
-   ```
-
-   ```bash
-   psql -1 -f sql/07_mart_views.sql
-   ```
-
-   ```bash
-   python -m src.validate
-   ```
-
-   ```bash
-   python -m src.docs_gen
-   ```
-
-   ```bash
-   python -m src.run_analysis --check
+   jupyter nbconvert --to notebook --execute --inplace notebooks/*.ipynb
    ```
 
    ```bash
    python -m src.benchmark_queries
    ```
 
-   ```bash
-   jupyter nbconvert --to notebook --execute --inplace notebooks/02_data_quality_analysis.ipynb
-   ```
-
-7. Run the tests:
+6. Run the tests:
 
    ```bash
    pytest

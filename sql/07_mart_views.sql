@@ -305,20 +305,20 @@ CREATE VIEW mart.v_kpi_summary AS
 SELECT sum(net_sales)                                 AS net_sales,
        sum(merchandise_sales)                         AS merchandise_sales,
        sum(profit)                                    AS gross_profit,
-       round(sum(profit) / sum(net_sales), 4)         AS profit_margin,
+       round(sum(profit) / nullif(sum(net_sales), 0), 4) AS profit_margin,
        count(*)                                       AS orders,
-       round(sum(net_sales) / count(*), 2)            AS aov,
+       round(sum(net_sales) / nullif(count(*), 0), 2) AS aov,
        count(DISTINCT customer_key)                   AS active_customers,
-       round(sum(discount_amount) / sum(gross_sales), 4) AS discount_rate,
+       round(sum(discount_amount) / nullif(sum(gross_sales), 0), 4) AS discount_rate,
        round(avg(customer_rating), 2)                 AS avg_rating,
        round(count(*) FILTER (WHERE delivery_status IN ('On Time', 'Early'))::numeric
              / nullif(count(*) FILTER (WHERE delivery_status IS NOT NULL), 0), 4) AS on_time_delivery_rate,
-       (SELECT round(count(*) FILTER (WHERE frequency >= 2)::numeric / count(*), 4)
+       (SELECT round(count(*) FILTER (WHERE frequency >= 2)::numeric / nullif(count(*), 0), 4)
         FROM mart.customer_rfm)                       AS repeat_purchase_rate,
        (SELECT round(count(*) FILTER (WHERE s.status_group = 'Returned')::numeric
-                     / count(*) FILTER (WHERE s.status_group IN ('Returned', 'Recognised')), 4)
+                     / nullif(count(*) FILTER (WHERE s.status_group IN ('Returned', 'Recognised')), 0), 4)
         FROM dw.fact_orders f JOIN dw.dim_order_status s USING (order_status_key)) AS return_rate,
-       (SELECT round(count(*) FILTER (WHERE s.status_group = 'Cancelled')::numeric / count(*), 4)
+       (SELECT round(count(*) FILTER (WHERE s.status_group = 'Cancelled')::numeric / nullif(count(*), 0), 4)
         FROM dw.fact_orders f JOIN dw.dim_order_status s USING (order_status_key)) AS cancellation_rate
 FROM mart.v_recognised_orders;
 COMMENT ON VIEW mart.v_kpi_summary IS 'All-time headline KPIs: the numbers Power BI cards must reconcile to';
