@@ -235,3 +235,278 @@ Where the order was placed. Grain: one row per sales channel.
 | `sales_channel_key` | integer |  | PK | Surrogate key; -1 = unknown |
 | `sales_channel` | text |  |  | Website, Mobile App, Marketplace, Social Media |
 | `channel_ownership` | text |  |  | Analyst-defined: Owned (Website, Mobile App) or Third-party (Marketplace, Social Media) |
+
+# Reporting layer: `mart` schema
+
+> Views on the star schema that implement the locked KPI definitions ([`sql/07_mart_views.sql`](../sql/07_mart_views.sql)). Checked by the rules in [`sql/09_mart_quality.sql`](../sql/09_mart_quality.sql).
+
+| Object | Type | Description |
+|---|---|---|
+| [`v_analysis_date`](#martvanalysisdate) | View | Reference date for recency: the day after the last order in the data |
+| [`v_category_performance`](#martvcategoryperformance) | View | Recognised sales, profit, margin, discount rate and shares by product category |
+| [`v_channel_performance`](#martvchannelperformance) | View | Recognised sales by sales channel x marketing channel; aggregate further with SUM (customers is not additive) |
+| [`v_cohort_retention`](#martvcohortretention) | View | Monthly acquisition cohorts x months since first recognised order: retained customers and retention rate (observed months only) |
+| [`v_country_performance`](#martvcountryperformance) | View | Recognised sales, profit, customers, AOV, share and 2025-vs-2024 growth by country |
+| [`v_kpi_summary`](#martvkpisummary) | View | All-time headline KPIs: the numbers Power BI cards must reconcile to |
+| [`v_monthly_kpis`](#martvmonthlykpis) | View | Monthly KPIs on a gap-free month spine: sales, profit, orders, customers, rates, MoM/YoY growth, YTD |
+| [`v_product_performance`](#martvproductperformance) | View | Recognised sales, profit and units per product with rank, cumulative share (Pareto) and ABC class (A = first 80% of sales, B = next 15%, C = last 5%) |
+| [`v_recognised_orders`](#martvrecognisedorders) | View | fact_orders filtered to recognised (Completed) orders, with order date attributes |
+| [`v_yearly_kpis`](#martvyearlykpis) | View | Yearly KPIs with year-over-year growth |
+| [`customer_rfm`](#martcustomerrfm) | Materialized view | One row per customer with >= 1 recognised order: lifetime value (historical CLV), RFM scores and segment. Refresh after each dw load. |
+
+<a id="martvanalysisdate"></a>
+
+## mart.v_analysis_date
+
+View. Reference date for recency: the day after the last order in the data
+
+| Column | Type | Description |
+|---|---|---|
+| `analysis_date` | date |  |
+| `last_data_date` | date |  |
+
+<a id="martvcategoryperformance"></a>
+
+## mart.v_category_performance
+
+View. Recognised sales, profit, margin, discount rate and shares by product category
+
+| Column | Type | Description |
+|---|---|---|
+| `category` | text |  |
+| `net_sales` | numeric |  |
+| `gross_profit` | numeric |  |
+| `units` | bigint |  |
+| `orders` | bigint |  |
+| `profit_margin` | numeric |  |
+| `discount_rate` | numeric |  |
+| `sales_share` | numeric |  |
+| `profit_share` | numeric |  |
+
+<a id="martvchannelperformance"></a>
+
+## mart.v_channel_performance
+
+View. Recognised sales by sales channel x marketing channel; aggregate further with SUM (customers is not additive)
+
+| Column | Type | Description |
+|---|---|---|
+| `sales_channel` | text |  |
+| `acquisition_type` | text |  |
+| `marketing_channel` | text |  |
+| `net_sales` | numeric |  |
+| `gross_profit` | numeric |  |
+| `orders` | bigint |  |
+| `customers` | bigint |  |
+| `profit_margin` | numeric |  |
+| `aov` | numeric |  |
+
+<a id="martvcohortretention"></a>
+
+## mart.v_cohort_retention
+
+View. Monthly acquisition cohorts x months since first recognised order: retained customers and retention rate (observed months only)
+
+| Column | Type | Description |
+|---|---|---|
+| `cohort_month` | date |  |
+| `months_since_first` | integer |  |
+| `activity_month` | date |  |
+| `cohort_customers` | bigint |  |
+| `retained_customers` | bigint |  |
+| `retention_rate` | numeric |  |
+
+<a id="martvcountryperformance"></a>
+
+## mart.v_country_performance
+
+View. Recognised sales, profit, customers, AOV, share and 2025-vs-2024 growth by country
+
+| Column | Type | Description |
+|---|---|---|
+| `country` | text |  |
+| `country_code` | character(2) |  |
+| `net_sales` | numeric |  |
+| `gross_profit` | numeric |  |
+| `orders` | bigint |  |
+| `customers` | bigint |  |
+| `profit_margin` | numeric |  |
+| `aov` | numeric |  |
+| `sales_per_customer` | numeric |  |
+| `sales_share` | numeric |  |
+| `yoy_2025` | numeric |  |
+
+<a id="martvkpisummary"></a>
+
+## mart.v_kpi_summary
+
+View. All-time headline KPIs: the numbers Power BI cards must reconcile to
+
+| Column | Type | Description |
+|---|---|---|
+| `net_sales` | numeric |  |
+| `merchandise_sales` | numeric |  |
+| `gross_profit` | numeric |  |
+| `profit_margin` | numeric |  |
+| `orders` | bigint |  |
+| `aov` | numeric |  |
+| `active_customers` | bigint |  |
+| `discount_rate` | numeric |  |
+| `avg_rating` | numeric |  |
+| `on_time_delivery_rate` | numeric |  |
+| `repeat_purchase_rate` | numeric |  |
+| `return_rate` | numeric |  |
+| `cancellation_rate` | numeric |  |
+
+<a id="martvmonthlykpis"></a>
+
+## mart.v_monthly_kpis
+
+View. Monthly KPIs on a gap-free month spine: sales, profit, orders, customers, rates, MoM/YoY growth, YTD
+
+| Column | Type | Description |
+|---|---|---|
+| `month_start_date` | date |  |
+| `year_number` | smallint |  |
+| `month_number` | smallint |  |
+| `year_month` | character(7) |  |
+| `net_sales` | numeric |  |
+| `merchandise_sales` | numeric |  |
+| `gross_profit` | numeric |  |
+| `orders` | bigint |  |
+| `active_customers` | bigint |  |
+| `new_customers` | bigint |  |
+| `returning_customers` | bigint | Active customers whose first recognised order was before this month (active - new) |
+| `profit_margin` | numeric |  |
+| `aov` | numeric |  |
+| `discount_rate` | numeric |  |
+| `return_rate` | numeric |  |
+| `cancellation_rate` | numeric |  |
+| `net_sales_prev_month` | numeric |  |
+| `net_sales_mom` | numeric |  |
+| `net_sales_prev_year` | numeric |  |
+| `net_sales_yoy` | numeric |  |
+| `net_sales_ytd` | numeric |  |
+
+<a id="martvproductperformance"></a>
+
+## mart.v_product_performance
+
+View. Recognised sales, profit and units per product with rank, cumulative share (Pareto) and ABC class (A = first 80% of sales, B = next 15%, C = last 5%)
+
+| Column | Type | Description |
+|---|---|---|
+| `product_key` | integer |  |
+| `product_id` | text |  |
+| `product_name` | text |  |
+| `category` | text |  |
+| `subcategory` | text |  |
+| `brand` | text |  |
+| `price_band` | text |  |
+| `net_sales` | numeric |  |
+| `merchandise_sales` | numeric |  |
+| `gross_profit` | numeric |  |
+| `units` | bigint |  |
+| `orders` | bigint |  |
+| `profit_margin` | numeric |  |
+| `sales_rank` | bigint |  |
+| `sales_share` | numeric |  |
+| `cumulative_share` | numeric |  |
+| `abc_class` | text |  |
+
+<a id="martvrecognisedorders"></a>
+
+## mart.v_recognised_orders
+
+View. fact_orders filtered to recognised (Completed) orders, with order date attributes
+
+| Column | Type | Description |
+|---|---|---|
+| `order_id` | text |  |
+| `order_ts` | timestamp without time zone |  |
+| `order_date_key` | integer |  |
+| `order_hour` | smallint |  |
+| `customer_key` | integer |  |
+| `geography_key` | integer |  |
+| `sales_channel_key` | integer |  |
+| `marketing_key` | integer |  |
+| `payment_method_key` | integer |  |
+| `order_status_key` | integer |  |
+| `fulfillment_key` | integer |  |
+| `coupon_code` | text |  |
+| `has_coupon` | boolean |  |
+| `line_count` | smallint |  |
+| `quantity` | integer |  |
+| `gross_sales` | numeric(12,2) |  |
+| `discount_amount` | numeric(12,2) |  |
+| `merchandise_sales` | numeric(12,2) |  |
+| `tax_amount` | numeric(12,2) |  |
+| `shipping_cost` | numeric(12,2) |  |
+| `net_sales` | numeric(12,2) |  |
+| `product_cost` | numeric(12,2) |  |
+| `profit` | numeric(12,2) |  |
+| `loyalty_points_earned` | integer |  |
+| `loyalty_points_redeemed` | integer |  |
+| `delivery_days` | smallint |  |
+| `estimated_delivery_days` | smallint |  |
+| `delivery_delay_days` | smallint |  |
+| `delivery_status` | text |  |
+| `is_delivered_late` | boolean |  |
+| `customer_rating` | numeric(2,1) |  |
+| `review_sentiment` | text |  |
+| `return_reason` | text |  |
+| `customer_order_number` | integer |  |
+| `recognised_order_number` | integer |  |
+| `days_since_prev_recognised_order` | integer |  |
+| `is_header_reconciled` | boolean |  |
+| `dw_loaded_at` | timestamp with time zone |  |
+| `order_date` | date |  |
+| `order_month` | date |  |
+| `order_year` | smallint |  |
+| `quarter_label` | character(2) |  |
+| `is_peak_season` | boolean |  |
+
+<a id="martvyearlykpis"></a>
+
+## mart.v_yearly_kpis
+
+View. Yearly KPIs with year-over-year growth
+
+| Column | Type | Description |
+|---|---|---|
+| `order_year` | smallint |  |
+| `net_sales` | numeric |  |
+| `gross_profit` | numeric |  |
+| `orders` | bigint |  |
+| `active_customers` | bigint |  |
+| `new_customers` | bigint |  |
+| `returning_customers` | bigint |  |
+| `profit_margin` | numeric |  |
+| `aov` | numeric |  |
+| `net_sales_yoy` | numeric |  |
+
+<a id="martcustomerrfm"></a>
+
+## mart.customer_rfm
+
+Materialized view. One row per customer with >= 1 recognised order: lifetime value (historical CLV), RFM scores and segment. Refresh after each dw load.
+
+| Column | Type | Description |
+|---|---|---|
+| `customer_key` | integer |  |
+| `customer_id` | text |  |
+| `customer_segment` | text |  |
+| `country` | text |  |
+| `acquisition_cost` | numeric(10,2) |  |
+| `first_order_date` | date |  |
+| `last_order_date` | date |  |
+| `recency_days` | integer |  |
+| `frequency` | bigint |  |
+| `monetary` | numeric | Historical CLV: sum of recognised net sales to date (recomputed, the stale source field is not used) |
+| `lifetime_profit` | numeric |  |
+| `avg_order_value` | numeric |  |
+| `r_score` | integer |  |
+| `f_score` | integer |  |
+| `m_score` | integer |  |
+| `rfm_code` | text |  |
+| `rfm_segment` | text | Rule on R and F scores: Champions R>=4,F>=4; Loyal R>=3,F>=3; Recent/Promising R>=4; At Risk R<=2,F>=3; Hibernating R<=2; else Needs Attention |

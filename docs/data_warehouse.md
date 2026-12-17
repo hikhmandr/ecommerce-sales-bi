@@ -167,7 +167,7 @@ Order `ORD-301242` is reconciled: lines are unchanged. Order `ORD-163733` is one
 
 - **Simple, predictable queries.** Every business question is one fact joined to a few dimensions by integer keys. Analysts and Power BI do not need to understand the source structure.
 - **Consistent numbers.** Conformed dimensions and a single revenue flag mean "revenue by country" from `fact_orders` and "revenue by category" from `fact_sales` add up to the same total.
-- **Performance.** Dimensions are tiny (5 to 25,001 rows), and facts are narrow with indexed foreign keys. Phase 5 will measure query plans with `EXPLAIN ANALYZE`.
+- **Performance.** Dimensions are tiny (5 to 25,001 rows), and facts are narrow with indexed foreign keys. Query plans are measured with `EXPLAIN ANALYZE` in [query_optimization.md](query_optimization.md).
 - **Power BI fit.** Power BI's engine is designed for star schemas: single-direction one-to-many relationships from dimensions to facts and no ambiguous paths.
 
 ## 9. Known limitations
