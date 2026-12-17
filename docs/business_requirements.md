@@ -76,6 +76,6 @@ Every KPI has one definition. The SQL analytical layer (Phase 5) and Power BI me
 |---|---|
 | Reproducible from raw files | One command per layer; a full rebuild from an empty database gives identical results (verified by fingerprint) |
 | Re-runnable without duplicates | Idempotent loads (checksummed extract, transactional staging refresh, upserting warehouse load) |
-| Trustworthy numbers | 45 automated data-quality rules (staging, warehouse and reporting layer; 39 blocking); the pipeline stops on any blocking failure |
+| Trustworthy numbers | 46 automated data-quality rules (staging, warehouse and reporting layer; 40 blocking); the pipeline stops on any blocking failure |
 | Explainable differences | Revenue bridge from the publisher's all-status total to recognised revenue |
 | No secrets in code | Settings from environment variables (`.env`, git-ignored) |
