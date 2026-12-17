@@ -24,9 +24,9 @@ flowchart LR
 |---|---|---|---|---|---|
 | 1 | Extract | `src/extract.py` | CSV files → `raw.*` | one per file | file skipped if its SHA-256 and row count match the last load |
 | 2 | Clean / transform | `src/clean.py` | `raw.*` → `staging.*`, `audit.rejected_records` | one for the whole staging refresh | full refresh, identical output for identical input |
-| 3 | Load | `src/load.py` running `sql/05_load_dw.sql`, `sql/07_mart_views.sql` | `staging.*` → `dw.*` → `mart.*` | one per SQL file | upsert writes only rows whose values changed; deletes rows gone from the source |
+| 3 | Load | `src/load.py` running `sql/05_load_dw.sql`, `sql/07_mart_views.sql` | `staging.*` → `dw.*` → `mart.*` | one per SQL file | upsert writes only rows whose values changed; deletes rows gone from the source; re-grants read access to the Power BI login |
 | 4 | Validate | `src/validate.py` | 46 rules in `sql/03`, `06`, `09` → `audit.dq_results` | read only | stops the pipeline on any blocking (ERROR) failure |
-| 5 | Docs (`--docs`) | `src/docs_gen.py`, `src/run_analysis.py` | catalog, queries → `docs/`, `warehouse/` | read only | output is deterministic apart from the report timestamp |
+| 5 | Docs (`--docs`) | `src/docs_gen.py`, `src/run_analysis.py`, `src/powerbi_*.py` | catalog, queries → `docs/`, `warehouse/`, `dashboard/` | read only | output is deterministic apart from the report timestamp |
 
 Transformation happens in two places by design: row-level cleaning, standardisation and the cent allocation in pandas (`clean.py`), and the dimensional model in set-based SQL inside the database (`05_load_dw.sql`, ELT), where joins, surrogate-key lookups and window functions are fastest and easiest to audit.
 
@@ -96,7 +96,7 @@ Exit codes: **0** success, **1** data-quality failure, **2** any other failure, 
 
 ## Configuration
 
-All settings come from environment variables, read from `.env` (git-ignored; template in `.env.example`): `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `RAW_DATA_DIR`, `LOG_LEVEL`. No credentials are in the code.
+All settings come from environment variables, read from `.env` (git-ignored; template in `.env.example`): `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `RAW_DATA_DIR`, `LOG_LEVEL`, and `POWERBI_USER` / `POWERBI_PASSWORD` for the read-only reporting login. No credentials are in the code.
 
 ## Scheduling
 

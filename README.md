@@ -16,7 +16,7 @@ An end-to-end business intelligence project: raw CSV files → Python ETL → Po
 | 4 | Data warehouse & dimensional modeling | ✅ Done ([design](docs/data_warehouse.md)) |
 | 5 | SQL development | ✅ Done ([analysis](docs/sql_analysis.md), [tuning](docs/query_optimization.md)) |
 | 6 | Python ETL pipeline | ✅ Done ([pipeline](docs/etl_pipeline.md)) |
-| 7 | Power BI dashboard | ⏳ Next |
+| 7 | Power BI dashboard | 🟡 Specification, model, measures and reconciliation done ([build guide](dashboard/README.md)); report build in Power BI Desktop pending |
 | 8 | Business insights | ⬜ |
 | 9 | Documentation & presentation | ⬜ |
 | 10 | Resume & interview prep | ⬜ |
@@ -76,6 +76,17 @@ python -m src.pipeline
 
 One command runs extract → clean → load (star schema + reporting views) → 46 data-quality checks, with every step recorded in an audit schema. It is **incremental**: unchanged source files are skipped, and if neither the data nor the transformation code changed, the run takes about 4 seconds instead of about 67. When something did change, only changed rows are written. Renaming one product rewrote exactly one warehouse row. Exit codes (0 OK, 1 data-quality failure, 2 error) and an advisory lock make it safe to schedule. CI runs the tests and builds every schema, view and query on an empty PostgreSQL. Details: [docs/etl_pipeline.md](docs/etl_pipeline.md).
 
+## Power BI dashboard
+
+Five pages (Executive, Sales, Customer, Product, Geographic), connected **directly to PostgreSQL** in Import mode through a **read-only login** that can only see the `dw` and `mart` schemas.
+
+![Executive Overview wireframe](dashboard/wireframes/1_executive_overview.png)
+
+- [Page specifications](dashboard/page_specs.md) with wireframes for every page
+- [45 DAX measures](dashboard/measures.dax), one per locked KPI definition, and [Power Query code](dashboard/power_query.m) for all 14 tables
+- [Reconciliation sheet](dashboard/reconciliation.md): 13 checks with the values (computed in SQL) that the report must show, and the [DAX queries](dashboard/reconciliation_queries.dax) that produce them in Power BI
+- Automated checks that every column and measure referenced in the DAX exists in the model
+
 ## Data quality highlights
 
 - **8.13% of orders (11,226)** have line items that add up to more than the order header, by **$15.26M** in total. The header matches the publisher's revenue figure to the cent, so it is the source of truth. For those orders, header amounts are **allocated to lines in proportion, in exact cents**. Lines of correct orders stay exactly as in the source.
@@ -95,19 +106,21 @@ Python (pandas, NumPy, SQLAlchemy, psycopg) · PostgreSQL 16 · SQL · Graphviz 
 ├── data/            raw/ (git-ignored CSVs + manifest.json), processed/
 ├── notebooks/       01_data_exploration.ipynb, 02_data_quality_analysis.ipynb
 ├── src/             pipeline.py (orchestrator), extract.py, clean.py, load.py, validate.py,
-│                    audit.py, config.py, utils.py, docs_gen.py, run_analysis.py, benchmark_queries.py
+│                    audit.py, config.py, utils.py, docs_gen.py, run_analysis.py, benchmark_queries.py,
+│                    reporting_access.py, powerbi_wireframes.py, powerbi_reconciliation.py
 ├── sql/             00_raw_and_audit.sql, 01_data_exploration.sql, 02_staging_schema.sql,
 │                    03_data_quality.sql, 04_create_dw_schema.sql, 05_load_dw.sql, 06_dw_quality.sql,
 │                    07_mart_views.sql, 08_analytical_queries.sql, 09_mart_quality.sql
 ├── tests/           test_extract.py, test_clean.py, test_validate.py, test_dw.py, test_marts.py,
-│                    test_pipeline.py
+│                    test_pipeline.py, test_powerbi.py
 ├── scripts/         sql_smoke_test.sh (CI: build all SQL on an empty database)
 ├── .github/         workflows/ci.yml
 ├── docs/            business_requirements.md, data_profile.md, data_quality_report.md,
 │                    data_warehouse.md, etl_pipeline.md, data_dictionary.md, sql_analysis.md,
 │                    query_optimization.md (the last three generated), images/
 ├── warehouse/       star_schema.png, erd.png (+ .dot sources; generated)
-├── dashboard/       (Phase 7: Power BI file + screenshots)
+├── dashboard/       Power BI build guide, page specs, wireframes, measures.dax, power_query.m,
+│                    theme.json, reconciliation sheet (+ screenshots and .pbit after the build)
 ├── docker-compose.yml, requirements.txt, .env.example
 ```
 

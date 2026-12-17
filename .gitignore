@@ -19,6 +19,8 @@ logs/*.log
 
 # Power BI temp / OS files
 *.pbix.bak
+# Power BI files with embedded data (commit the .pbit template instead)
+*.pbix
 ~$*
 .DS_Store
 Thumbs.db
