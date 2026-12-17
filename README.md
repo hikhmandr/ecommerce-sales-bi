@@ -17,7 +17,7 @@ An end-to-end business intelligence project: raw CSV files → Python ETL → Po
 | 5 | SQL development | ✅ Done ([analysis](docs/sql_analysis.md), [tuning](docs/query_optimization.md)) |
 | 6 | Python ETL pipeline | ✅ Done ([pipeline](docs/etl_pipeline.md)) |
 | 7 | Power BI dashboard | 🟡 Specification, model, measures and reconciliation done ([build guide](dashboard/README.md)); report build in Power BI Desktop pending |
-| 8 | Business insights | ⬜ |
+| 8 | Business insights | ✅ [11 insights with recommendations](docs/business_insights.md) |
 | 9 | Documentation & presentation | ⬜ |
 | 10 | Resume & interview prep | ⬜ |
 
@@ -56,13 +56,14 @@ Design: [docs/data_warehouse.md](docs/data_warehouse.md) · Dictionary: [docs/da
 
 A reporting layer (`mart` schema, [`sql/07_mart_views.sql`](sql/07_mart_views.sql)) implements the locked KPI definitions once: monthly and yearly KPIs with MoM/YoY growth, cohort retention, RFM segments and customer lifetime value (a materialized view), product Pareto/ABC, category, country and channel performance. Nine reconciliation rules prove that every view adds back to the fact tables to the cent.
 
-[20 analytical queries](sql/08_analytical_queries.sql) each answer a business question. `python -m src.run_analysis` runs them and writes [docs/sql_analysis.md](docs/sql_analysis.md): the question, the SQL, the **real output** and the finding. A few results:
+[28 analytical queries](sql/08_analytical_queries.sql) each answer a business question. `python -m src.run_analysis` runs them and writes [docs/sql_analysis.md](docs/sql_analysis.md): the question, the SQL, the **real output** and the finding. A few results:
 
 | Finding | Evidence |
 |---|---|
 | Revenue is flat (YoY −2.0% to +0.7% every year); growth has to come from existing customers | Q02 |
 | Returns and cancellations remove $24.5M, 86% of a full year of revenue | Q01 |
 | Margin falls from 49.6% at 0–10% discount to 11.5% at 40%+, where 18.1% of lines lose money | Q16 |
+| The source's profit includes sales tax (23% of it); before tax every country earns about 36% | Q25 |
 | Electronics: 21.4% of sales but a 32.9% margin, the lowest of any category | Q13 |
 | Late deliveries go with lower ratings (3.2 vs 3.7) for every shipping method (an association, not proof of cause) | Q19 |
 
@@ -83,15 +84,15 @@ Five pages (Executive, Sales, Customer, Product, Geographic), connected **direct
 ![Executive Overview wireframe](dashboard/wireframes/1_executive_overview.png)
 
 - [Page specifications](dashboard/page_specs.md) with wireframes for every page
-- [45 DAX measures](dashboard/measures.dax), one per locked KPI definition, and [Power Query code](dashboard/power_query.m) for all 14 tables
-- [Reconciliation sheet](dashboard/reconciliation.md): 13 checks with the values (computed in SQL) that the report must show, and the [DAX queries](dashboard/reconciliation_queries.dax) that produce them in Power BI
+- [48 DAX measures](dashboard/measures.dax), one per locked KPI definition, and [Power Query code](dashboard/power_query.m) for all 14 tables
+- [Reconciliation sheet](dashboard/reconciliation.md): 14 checks with the values (computed in SQL) that the report must show, and the [DAX queries](dashboard/reconciliation_queries.dax) that produce them in Power BI
 - Automated checks that every column and measure referenced in the DAX exists in the model
 
 ## Data quality highlights
 
 - **8.13% of orders (11,226)** have line items that add up to more than the order header, by **$15.26M** in total. The header matches the publisher's revenue figure to the cent, so it is the source of truth. For those orders, header amounts are **allocated to lines in proportion, in exact cents**. Lines of correct orders stay exactly as in the source.
 - The precomputed **customer lifetime value and order counts are wrong on 37.85% of rows**. They were dropped and are recomputed from the order history.
-- **45 automated data-quality rules** (staging, warehouse and reporting layer; 39 blocking) run on every load, and results are stored in `audit.dq_results`. Tests corrupt the data on purpose to prove the rules fire. Two flawed versions of the allocation method were found during development, one by checking example records against the source and one by a rule, and both now have permanent rules and tests (see the [report](docs/data_quality_report.md#how-the-method-was-arrived-at-two-defects-caught-by-the-rules)).
+- **46 automated data-quality rules** (staging, warehouse and reporting layer; 40 blocking) run on every load, and results are stored in `audit.dq_results`. Tests corrupt the data on purpose to prove the rules fire. Two flawed versions of the allocation method were found during development, one by checking example records against the source and one by a rule, and both now have permanent rules and tests (see the [report](docs/data_quality_report.md#how-the-method-was-arrived-at-two-defects-caught-by-the-rules)).
 - **Recognised revenue (Completed orders) is $144,195,838.50**, with a documented bridge to the publisher's all-status total of $177,134,263.74.
 
 Details: [data profile](docs/data_profile.md) · [data quality report](docs/data_quality_report.md)
@@ -99,6 +100,21 @@ Details: [data profile](docs/data_profile.md) · [data quality report](docs/data
 ## Tech stack
 
 Python (pandas, NumPy, SQLAlchemy, psycopg) · PostgreSQL 16 · SQL · Graphviz · Power BI Desktop · pytest · Git/GitHub · Markdown
+
+## Business insights
+
+[docs/business_insights.md](docs/business_insights.md) turns the analysis into 11 recommendations. Each one follows the same seven parts (question, evidence, method, finding, implication, action, expected impact). Changes are checked against normal variation with z-scores before they are called real, and associations are labelled as such.
+
+| Insight | Recommended action | Value at stake (2025) |
+|---|---|---|
+| Reported profit includes sales tax; country margin gaps are a tax artefact | Report Profit before Tax (added to Power BI, reconciled) | $13.76M of $59.76M "profit" is tax |
+| Return rate rising, 6.62% → 7.15% (z = 2.4); half of returns are operational | Root-cause review; target ≤ 6.6% | ≈ $0.20M a year to get back to 2021's rate |
+| 404 paid orders stuck in Pending | Reconcile now; alert on > 14 days pending | $0.51M |
+| 40%+ discounts: 7.3% of revenue, 0.4% of profit before tax | Cap at 40%, tested with a holdout | +$149K best case, −$41K worst case |
+| At Risk customers: 4,986 with a proven buying history | Win-back campaign with a control group | $63K revenue per point reactivated |
+| Monthly declines are all within normal variation (\|z\| ≤ 1.27) | Control limits of ±$210K on the monthly chart | Fewer false alarms |
+
+Not every question has an exciting answer, and the report says so: nothing in a customer's first order predicts whether they come back, and no market shows growth beyond chance.
 
 ## Repository structure
 
@@ -116,8 +132,8 @@ Python (pandas, NumPy, SQLAlchemy, psycopg) · PostgreSQL 16 · SQL · Graphviz 
 ├── scripts/         sql_smoke_test.sh (CI: build all SQL on an empty database)
 ├── .github/         workflows/ci.yml
 ├── docs/            business_requirements.md, data_profile.md, data_quality_report.md,
-│                    data_warehouse.md, etl_pipeline.md, data_dictionary.md, sql_analysis.md,
-│                    query_optimization.md (the last three generated), images/
+│                    data_warehouse.md, etl_pipeline.md, business_insights.md, data_dictionary.md,
+│                    sql_analysis.md, query_optimization.md (the last three generated), images/
 ├── warehouse/       star_schema.png, erd.png (+ .dot sources; generated)
 ├── dashboard/       Power BI build guide, page specs, wireframes, measures.dax, power_query.m,
 │                    theme.json, reconciliation sheet (+ screenshots and .pbit after the build)

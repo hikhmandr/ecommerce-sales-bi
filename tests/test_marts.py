@@ -47,11 +47,29 @@ def _failing(conn, rule_ids: set[str] | None = None) -> dict[str, int]:
     return out
 
 
+# ---------------------------------------------------------------- business insights (no DB)
+INSIGHT_PARTS = ["Business question", "Data evidence", "Analytical method", "Key finding",
+                 "Business implication", "Recommended action", "Expected business impact"]
+
+
+def test_business_insights_follow_the_seven_part_structure_and_cite_real_queries():
+    import re
+    doc = (PROJECT_ROOT / "docs" / "business_insights.md").read_text(encoding="utf-8")
+    known = {q.query_id for q in run_analysis.parse_queries()}
+    cited = set(re.findall(r"\bQ\d{2}\b", doc))
+    assert cited and cited <= known, f"unknown query ids cited: {sorted(cited - known)}"
+    sections = re.split(r"^## \d+\. ", doc, flags=re.M)[1:]
+    assert len(sections) >= 6
+    for s in sections:
+        parts = re.findall(r"^\d\. \*\*(.+?)\.\*\*", s, flags=re.M)
+        assert parts == INSIGHT_PARTS, s.splitlines()[0]
+
+
 # ---------------------------------------------------------------- query catalogue (no DB)
 def test_query_catalogue_parses_with_all_annotations():
     queries = run_analysis.parse_queries()
-    assert len(queries) == 20
-    assert [q.query_id for q in queries] == [f"Q{i:02d}" for i in range(1, 21)]
+    assert len(queries) == 28
+    assert [q.query_id for q in queries] == [f"Q{i:02d}" for i in range(1, 29)]
     for q in queries:
         assert q.sql and not q.sql.lstrip().startswith("--")
         assert q.notes["finding"] != run_analysis.PLACEHOLDER, f"{q.query_id} has no finding"
