@@ -27,5 +27,5 @@ for v in $(psql -Atc "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.
 done
 
 psql -v ON_ERROR_STOP=1 -At -f sql/08_analytical_queries.sql > /dev/null
-echo "query  sql/08_analytical_queries.sql (20 queries)"
+echo "query  sql/08_analytical_queries.sql (28 queries)"
 echo "SQL smoke test passed"

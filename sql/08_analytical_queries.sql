@@ -18,7 +18,7 @@
 -- @question Q1: What did the business sell, and how does recognised revenue relate to all orders placed?
 -- @logic Group every order by status group; recognised revenue is the Completed share. Ratios use the KPI definitions.
 -- @decision Agrees the headline numbers every dashboard card must match, and shows how much value is lost to returns, cancellations and pending payment.
--- @finding Customers placed $177.13M of orders; $144.20M (81.4%) is recognised revenue. Returns remove $13.17M (7.4% of value), cancellations $11.36M (6.4%) and pending orders $8.41M (4.7%, which may still convert). Returned orders have a 9.6% higher AOV than recognised orders ($1,392 vs $1,270), so returns hit bigger baskets. Returns plus cancellations ($24.53M) equal 86% of a full year of 2025 revenue: they are the largest lever visible in this data.
+-- @finding Customers placed $177.13M of orders; $144.20M (81.4%) is recognised revenue. Returns remove $13.17M (7.4% of value), cancellations $11.36M (6.4%) and pending orders $8.41M (4.7%; orders from 2021 are still pending, so most will not convert, see Q26). Returned orders have a 9.6% higher AOV than recognised orders ($1,392 vs $1,270), so returns hit bigger baskets. Returns plus cancellations ($24.53M) equal 86% of a full year of 2025 revenue: they are the largest lever visible in this data.
 SELECT s.status_group,
        count(*)                                                AS orders,
        sum(f.net_sales)                                        AS net_sales,
@@ -74,7 +74,7 @@ ORDER BY month_number;
 -- @question Q2: Which sales channels bring revenue and profit?
 -- @logic Recognised sales, profit, AOV and share per sales channel, plus 2025-vs-2024 growth.
 -- @decision Channel investment and platform priorities.
--- @finding Mobile App (40.0%) and Website (34.9%) carry three quarters of revenue. AOV ($1,261-$1,282) and margin (41.3%-41.6%) are almost identical across channels, so channels differ in volume, not in order quality. Marketplace is the only channel that shrank clearly in 2025 (-7.0% YoY); Social Media grew 3.5%.
+-- @finding Mobile App (40.0%) and Website (34.9%) carry three quarters of revenue. AOV ($1,261-$1,282) and margin (41.3%-41.6%) are almost identical across channels, so channels differ in volume, not in order quality. Marketplace is the only channel that shrank in 2025 (-7.0% YoY, borderline significant, see Q28); Social Media grew 3.5%, within normal variation.
 WITH c AS (
     SELECT sc.sales_channel,
            sum(o.net_sales) AS net_sales, sum(o.profit) AS gross_profit, count(*) AS orders,
@@ -270,7 +270,7 @@ LIMIT 10;
 -- @question Q7: What do deeper discounts do to margin and basket size?
 -- @logic Bucket recognised order lines by their line discount rate and compare margin and average line value. Line-level discount is the source's own discount_rate.
 -- @decision Discount guardrails: the discount depth beyond which lines stop making money.
--- @finding Margin falls steadily with discount depth: 49.6% for 0-10% discounts, 37.6% at 20-30%, 29.0% at 30-40% and 11.5% at 40%+. In the 40%+ band, 18.1% of lines lose money, against at most 1.1% in every band below 40%. Deeper-discount lines also carry more units (3.3 vs 1.9 per line), which is an association, not proof that discounts drive volume. A cap at 40% would remove most loss-making lines (7.4% of lines, $10.5M of sales sit above it); its effect on volume needs a controlled test.
+-- @finding Margin falls steadily with discount depth: 49.6% for 0-10% discounts, 37.6% at 20-30%, 29.0% at 30-40% and 11.5% at 40%+. In the 40%+ band, 18.1% of lines lose money, against at most 1.1% in every band below 40%. Deeper-discount lines also carry more units (3.3 vs 1.9 per line), which is an association, not proof that discounts drive volume. These are reported margins, which include sales tax (Q25); before tax the 40%+ band earned only 2% in 2025 (Q27). A cap at 40% would remove most loss-making lines (7.4% of lines, $10.5M of sales sit above it); its effect on volume needs a controlled test.
 SELECT CASE WHEN fs.discount_rate = 0     THEN '0%'
             WHEN fs.discount_rate < 0.10  THEN '0-10%'
             WHEN fs.discount_rate < 0.20  THEN '10-20%'
@@ -293,7 +293,7 @@ ORDER BY min(fs.discount_rate);
 -- @question Q6: How do countries compare on revenue, customers and growth?
 -- @logic mart.v_country_performance: recognised sales, customers, AOV, sales per customer and 2025-vs-2024 growth per country.
 -- @decision Market prioritisation and local investment.
--- @finding The USA is 57.8% of revenue but has the lowest margin of the large markets (39.4% vs 46.0% in the UK and 45.9% in Germany) and the lowest AOV ($1,226). UAE is the smallest market (2.9%) but the fastest-growing in 2025 (+11.3%); India fell 4.7%. This query does not explain the margin gap; product mix by country is the next thing to check.
+-- @finding The USA is 57.8% of revenue but has the lowest margin of the large markets (39.4% vs 46.0% in the UK and 45.9% in Germany) and the lowest AOV ($1,226). UAE is the smallest market (2.9%) but the fastest-growing in 2025 (+11.3%); India fell 4.7%. Q25 shows the margin gap is entirely sales tax, which the source counts as profit: before tax every country earns about 36%.
 SELECT country, country_code, net_sales, sales_share, customers, orders, aov,
        sales_per_customer, profit_margin, yoy_2025
 FROM mart.v_country_performance
@@ -354,3 +354,264 @@ JOIN dw.dim_order_status s ON s.order_status_key = f.order_status_key
 WHERE s.status_group = 'Returned'
 GROUP BY 1, 2
 ORDER BY 1, returned_orders DESC;
+
+-- =====================================================================
+-- Phase 8 queries (Q21-Q26): evidence for docs/business_insights.md.
+-- They add statistical checks (is a change bigger than random noise?)
+-- and the bases used to size the expected impact of each recommendation.
+-- =====================================================================
+
+-- @query Q21 Month-by-month change 2025 vs 2024: volume, basket size and noise
+-- @question Q1: Why is revenue lower in some months, and are those declines real?
+-- @logic For each month, split the change in recognised revenue into a volume effect (change in orders x 2024 AOV) and a basket effect (2025 orders x change in AOV); the two add up to the total change. z = change / sqrt(sum of squared order values in both years): the standard error of a difference between two sums of independent orders. |z| < 2 means the change is within normal order-to-order variation.
+-- @decision Whether a weak month needs a root-cause investigation or is ordinary variation that should not trigger action.
+-- @finding Six months of 2025 were below 2024 (Jan, Feb, Apr, May, Jun, Oct); the largest falls were October (-$133.5K, -5.5%) and May (-$120.6K, -5.7%). None of them is larger than normal order-to-order variation: every decline has |z| <= 1.27. The falls in Jan, Feb, May and Oct come mainly from smaller baskets (AOV -$44 to -$82); those in Apr and Jun from fewer orders (-74 and -81). Only August's rise (+$214.0K, +9.6%, z = 2.06) crosses |z| = 2, and with 12 months tested one such month is expected by chance. A normal month's standard error is about $105K, so a year-over-year move needs to exceed roughly +/-$210K (about +/-10% of a normal month) before it is a signal.
+WITH m AS (
+    SELECT order_year, extract(month FROM order_date)::int AS month_number,
+           count(*) AS orders, sum(net_sales) AS net_sales, sum(net_sales * net_sales) AS sum_sq
+    FROM mart.v_recognised_orders
+    WHERE order_year IN (2024, 2025)
+    GROUP BY 1, 2
+), p AS (
+    SELECT a.month_number,
+           a.net_sales AS net_sales_2024, b.net_sales AS net_sales_2025,
+           b.net_sales - a.net_sales AS change,
+           b.orders - a.orders AS orders_change,
+           a.net_sales / a.orders AS aov_2024, b.net_sales / b.orders AS aov_2025,
+           sqrt(a.sum_sq + b.sum_sq) AS std_error
+    FROM m a JOIN m b ON b.month_number = a.month_number AND a.order_year = 2024 AND b.order_year = 2025
+)
+SELECT month_number, net_sales_2024, net_sales_2025, change,
+       round(change / net_sales_2024, 4)                     AS change_pct,
+       orders_change,
+       round(orders_change * aov_2024, 2)                     AS volume_effect,
+       round(change - orders_change * aov_2024, 2)            AS basket_effect,
+       round(aov_2025 - aov_2024, 2)                          AS aov_change,
+       round(change / std_error, 2)                           AS z_score
+FROM p
+ORDER BY month_number;
+
+-- @query Q22 Price bands: high revenue, low volume
+-- @question Q5: Which products generate high revenue but low order volume, and at what margin?
+-- @logic Recognised order lines grouped by the product's list-price band (dim_product.price_band): share of revenue, units and lines, margin on merchandise value, and how many products sit in each band.
+-- @decision Where to protect availability and pricing (revenue drivers) versus where to drive volume.
+-- @finding Products listed at $500+ are 152 of 1,175 products and 12.9% of units, but bring 41.0% of recognised revenue ($59.14M) at $1,399 per order line. They also have the lowest margin before tax: 29.8%, against 38.0% for $200-499, 43.8% for $50-199 and 47.6% under $50. Discount rates are the same in every band (19.4%-19.6%), so the lower margin comes from the cost-to-price ratio of expensive products, not from heavier discounting. Products under $50 are 15.3% of units but only 2.2% of revenue.
+SELECT p.price_band,
+       count(DISTINCT p.product_key)                                        AS products,
+       count(*)                                                             AS order_lines,
+       sum(fs.quantity)                                                     AS units,
+       sum(fs.net_sales)                                                    AS net_sales,
+       sum(fs.merchandise_sales)                                            AS merchandise_sales,
+       round(sum(fs.net_sales) / sum(sum(fs.net_sales)) OVER (), 4)         AS sales_share,
+       round(sum(fs.quantity)::numeric / sum(sum(fs.quantity)) OVER (), 4)  AS units_share,
+       round(sum(fs.net_sales) / count(*), 2)                               AS sales_per_line,
+       round(sum(fs.merchandise_sales - fs.product_cost) / sum(fs.merchandise_sales), 4) AS merch_margin_ex_tax,
+       round(sum(fs.discount_amount) / sum(fs.gross_sales), 4)              AS discount_rate
+FROM dw.fact_sales fs
+JOIN dw.dim_product p       ON p.product_key = fs.product_key
+JOIN dw.dim_order_status s  ON s.order_status_key = fs.order_status_key
+WHERE s.is_revenue_recognised
+GROUP BY p.price_band
+ORDER BY min(p.list_price);
+
+-- @query Q23 What goes with a second purchase within a year?
+-- @question Q3: Which first-order factors are associated with customer retention?
+-- @logic Customers whose first order (any status) is at least 365 days before the end of the data. Retained = a recognised order 1-365 days after that first order. Retention rate per level of each first-order factor, with a 95% confidence half-width (1.96 x sqrt(p(1-p)/n)). Levels whose intervals overlap the overall rate show no association.
+-- @decision Which first-experience levers (channel, coupon, delivery, rating, order outcome) are worth testing for retention.
+-- @finding 60.0% of customers (24,707 with a full year of follow-up, +/-0.6 points) place a recognised order within 365 days of their first order. No first-order factor in the data moves that rate beyond its confidence interval: sales channel 59.1%-60.5%, coupon 61.2% vs 59.7% (intervals overlap), delivery Delayed/Early/On Time all 60.0%, rating 1-2 stars 59.4% vs 4-5 stars 60.3%. Even customers whose first order was returned (60.7%) or cancelled (60.4%) come back as often as everyone else. The data shows no association between first-order experience and retention, so retention cannot be targeted with these fields; any lever has to be tested by experiment.
+WITH last_day AS (SELECT last_data_date FROM mart.v_analysis_date),
+first_order AS (
+    SELECT f.customer_key, f.order_ts::date AS first_date, sc.sales_channel,
+           f.has_coupon, f.delivery_status, f.customer_rating, st.status_group
+    FROM dw.fact_orders f
+    JOIN dw.dim_sales_channel sc ON sc.sales_channel_key = f.sales_channel_key
+    JOIN dw.dim_order_status st  ON st.order_status_key = f.order_status_key
+    WHERE f.customer_order_number = 1
+      AND f.order_ts::date <= (SELECT last_data_date FROM last_day) - 365
+), cohort AS (
+    SELECT fo.*,
+           EXISTS (SELECT 1 FROM mart.v_recognised_orders r
+                   WHERE r.customer_key = fo.customer_key
+                     AND r.order_date >  fo.first_date
+                     AND r.order_date <= fo.first_date + 365) AS retained
+    FROM first_order fo
+), factors AS (
+    SELECT 'All customers' AS factor, 'All' AS level, retained FROM cohort
+    UNION ALL SELECT '1 Sales channel', sales_channel, retained FROM cohort
+    UNION ALL SELECT '2 Coupon used', CASE WHEN has_coupon THEN 'Yes' ELSE 'No' END, retained FROM cohort
+    UNION ALL SELECT '3 Order outcome', status_group, retained FROM cohort
+    UNION ALL SELECT '4 Delivery status', delivery_status, retained FROM cohort WHERE status_group = 'Recognised'
+    UNION ALL SELECT '5 Rating given', CASE WHEN customer_rating < 3 THEN '1-2 stars'
+                                            WHEN customer_rating < 4 THEN '3 stars'
+                                            ELSE '4-5 stars' END, retained
+              FROM cohort WHERE status_group = 'Recognised' AND customer_rating IS NOT NULL
+)
+SELECT factor, level,
+       count(*)                                              AS customers,
+       round(avg(retained::int), 4)                          AS retention_365d,
+       round(1.96 * sqrt(avg(retained::int) * (1 - avg(retained::int)) / count(*)), 4) AS ci95_half_width
+FROM factors
+GROUP BY factor, level
+ORDER BY factor, level;
+
+-- @query Q24 Country growth 2021-2025
+-- @question Q6: Which geographic markets have the strongest growth potential?
+-- @logic Recognised revenue per country and year; compound annual growth 2021-2025; and the z-score of the 2025 vs 2024 change (same method as Q21).
+-- @decision Where to put growth investment, and whether any market has earned a priority on the evidence.
+-- @finding No market shows sustained growth. Compound growth 2021-2025 runs from -2.6% (Australia) to +1.8% (India); the USA, 57.7% of 2025 revenue, is at -0.5% a year. UAE has the largest 2025 rise (+11.3%), but z = 1.45 is within normal variation and it had fallen 7.5% in 2024. India's positive CAGR comes from a single jump in 2022 (+15.0%) and it fell 4.7% in 2025. Revenue history alone gives no market a claim to growth investment; that decision needs external data (market size, share, competition) that this dataset does not contain.
+WITH y AS (
+    SELECT g.country, o.order_year, sum(o.net_sales) AS net_sales, sum(o.net_sales * o.net_sales) AS sum_sq
+    FROM mart.v_recognised_orders o
+    JOIN dw.dim_geography g ON g.geography_key = o.geography_key
+    GROUP BY 1, 2
+), w AS (
+    SELECT country,
+           sum(net_sales) FILTER (WHERE order_year = 2021) AS y2021,
+           sum(net_sales) FILTER (WHERE order_year = 2022) AS y2022,
+           sum(net_sales) FILTER (WHERE order_year = 2023) AS y2023,
+           sum(net_sales) FILTER (WHERE order_year = 2024) AS y2024,
+           sum(net_sales) FILTER (WHERE order_year = 2025) AS y2025,
+           sum(sum_sq)    FILTER (WHERE order_year IN (2024, 2025)) AS sum_sq_24_25
+    FROM y GROUP BY country
+)
+SELECT country, y2021, y2022, y2023, y2024, y2025,
+       round(power(y2025 / y2021, 0.25) - 1, 4)          AS cagr_2021_2025,
+       round(y2025 / y2024 - 1, 4)                         AS yoy_2025,
+       round((y2025 - y2024) / sqrt(sum_sq_24_25), 2)      AS z_2025
+FROM w
+ORDER BY y2025 DESC;
+
+-- @query Q25 Gross profit includes sales tax
+-- @question Q7: Is the reported margin a sound basis for comparing markets?
+-- @logic The source defines profit as net sales - shipping - product cost, and net sales include tax. Compare the reported margin with profit after removing tax (tax is collected for governments, not earned) for each country, and show the tax rate each country carries.
+-- @decision Which profit definition management should use to compare countries, channels and products.
+-- @finding Sales tax makes up 23.0% of reported gross profit ($13.76M of $59.76M). Reported margin ranks countries exactly by tax rate, from 37.9% in the UAE (5% tax) to 46.0% in the UK (20% tax). After removing tax, every country earns 35.6%-36.3% on merchandise value, and the business as a whole 36.0% instead of the reported 41.4%. The country margin gap is a tax artefact, not a difference in performance.
+SELECT coalesce(g.country, 'All countries')                                    AS country,
+       round(sum(o.tax_amount) / sum(o.merchandise_sales), 4)                   AS tax_rate,
+       sum(o.profit)                                                            AS reported_gross_profit,
+       sum(o.tax_amount)                                                        AS tax_in_profit,
+       round(sum(o.profit) / sum(o.net_sales), 4)                               AS reported_margin,
+       round(sum(o.profit - o.tax_amount) / sum(o.merchandise_sales), 4)        AS margin_ex_tax,
+       round(sum(o.tax_amount) / sum(o.profit), 4)                              AS tax_share_of_profit
+FROM mart.v_recognised_orders o
+JOIN dw.dim_geography g ON g.geography_key = o.geography_key
+GROUP BY ROLLUP (g.country)
+ORDER BY (g.country IS NULL), reported_margin DESC;
+
+-- @query Q26 Order outcomes by year: is the return rate rising?
+-- @question Q7: Which operational rates are moving, and is the movement bigger than chance?
+-- @logic Share of all orders placed in each year that ended Recognised, Returned, Cancelled or Pending, plus the split of pending orders by payment status. z compares each year's rate with 2021 (two-proportion test with a pooled rate).
+-- @decision Which operational metrics belong on the management watchlist.
+-- @finding The return rate rose from 6.62% of orders in 2021 to 7.15% in 2025, up or flat every year (2025 vs 2021: z = 2.42). The cancellation rate peaked at 6.35% in 2024 (z = 2.45) and fell back to 5.89% in 2025 (z = 0.22), so it has no lasting trend. About 4.7%-5.0% of orders are still Pending in every year, including 2021, so pending orders are stuck, not on their way to completion; of the 1,327 pending orders from 2025, 404 are marked Paid and 392 have a failed payment.
+WITH y AS (
+    SELECT d.year_number, s.status_group, count(*) AS orders,
+           count(*) FILTER (WHERE s.payment_status = 'Paid')   AS paid,
+           count(*) FILTER (WHERE s.payment_status = 'Failed') AS payment_failed
+    FROM dw.fact_orders f
+    JOIN dw.dim_order_status s ON s.order_status_key = f.order_status_key
+    JOIN dw.dim_date d         ON d.date_key = f.order_date_key
+    GROUP BY 1, 2
+), r AS (
+    SELECT y.*, sum(orders) OVER (PARTITION BY year_number) AS year_orders,
+           orders::numeric / sum(orders) OVER (PARTITION BY year_number) AS rate
+    FROM y
+), b AS (
+    SELECT status_group, orders AS orders_2021, year_orders AS year_orders_2021, rate AS rate_2021
+    FROM r WHERE year_number = 2021
+)
+SELECT r.status_group, r.year_number, r.orders, round(r.rate, 4) AS rate,
+       round(r.rate - b.rate_2021, 4) AS change_vs_2021,
+       round((r.rate - b.rate_2021) / sqrt(p.pooled * (1 - p.pooled) * (1.0 / r.year_orders + 1.0 / b.year_orders_2021)), 2) AS z_vs_2021,
+       CASE WHEN r.status_group = 'Pending' THEN r.paid END            AS pending_paid,
+       CASE WHEN r.status_group = 'Pending' THEN r.payment_failed END  AS pending_payment_failed
+FROM r
+JOIN b USING (status_group)
+CROSS JOIN LATERAL (SELECT (r.orders + b.orders_2021)::numeric / (r.year_orders + b.year_orders_2021) AS pooled) p
+ORDER BY r.status_group, r.year_number;
+
+-- @query Q27 Bases for sizing the impact of recommendations
+-- @question Q7: How much value is at stake behind each recommendation?
+-- @logic One row per lever for the latest full year (2025): orders or lines, net sales, and profit before tax (merchandise value - product cost, see Q25). At Risk uses the RFM segment and its own average order value. These are bases only; the scenarios applied to them are stated as assumptions in docs/business_insights.md.
+-- @decision Ranking the recommendations by the value they can reach.
+-- @finding In 2025 recognised revenue was $28.57M with $9.15M profit before tax. Returns took $2.76M (1,972 orders), of which $1.39M (982 orders, $0.59M profit before tax) were returned for operational reasons. Cancellations took $2.14M (1,626 orders). 404 pending orders worth $0.51M were paid but never completed, and 392 worth $0.47M failed payment. Order lines discounted 40% or more brought $2.09M (7.3% of revenue) but only $41.1K of profit before tax (0.4%); the 1,438 loss-making lines among them lost $149.2K. The 4,986 At Risk customers average $1,267 per order. Marketplace lost $324.6K of revenue and $90.1K of profit before tax against 2024. Late deliveries covered 3,351 orders worth $4.25M.
+WITH o25 AS (
+    SELECT f.*, s.status_group, s.payment_status
+    FROM dw.fact_orders f
+    JOIN dw.dim_order_status s ON s.order_status_key = f.order_status_key
+    JOIN dw.dim_date d         ON d.date_key = f.order_date_key
+    WHERE d.year_number = 2025
+), l25 AS (
+    SELECT fs.*
+    FROM dw.fact_sales fs
+    JOIN dw.dim_order_status s ON s.order_status_key = fs.order_status_key
+    JOIN dw.dim_date d         ON d.date_key = fs.order_date_key
+    WHERE s.is_revenue_recognised AND d.year_number = 2025
+), bases AS (
+    SELECT 1 AS n, 'Recognised revenue 2025 (reference)' AS lever, count(*) AS volume,
+           sum(net_sales) AS net_sales, sum(merchandise_sales - product_cost) AS profit_before_tax
+    FROM o25 WHERE status_group = 'Recognised'
+    UNION ALL
+    SELECT 2, 'Returned orders 2025', count(*), sum(net_sales), sum(merchandise_sales - product_cost)
+    FROM o25 WHERE status_group = 'Returned'
+    UNION ALL
+    SELECT 3, 'Returned 2025 for operational reasons', count(*), sum(net_sales), sum(merchandise_sales - product_cost)
+    FROM o25 WHERE status_group = 'Returned'
+      AND return_reason IN ('Damaged Product', 'Defective Product', 'Wrong Product', 'Late Delivery')
+    UNION ALL
+    SELECT 4, 'Cancelled orders 2025', count(*), sum(net_sales), sum(merchandise_sales - product_cost)
+    FROM o25 WHERE status_group = 'Cancelled'
+    UNION ALL
+    SELECT 5, 'Pending orders 2025, payment failed', count(*), sum(net_sales), sum(merchandise_sales - product_cost)
+    FROM o25 WHERE status_group = 'Pending' AND payment_status = 'Failed'
+    UNION ALL
+    SELECT 6, 'Pending orders 2025, paid but not completed', count(*), sum(net_sales), sum(merchandise_sales - product_cost)
+    FROM o25 WHERE status_group = 'Pending' AND payment_status = 'Paid'
+    UNION ALL
+    SELECT 7, 'Recognised lines at 40%+ discount 2025', count(*), sum(net_sales), sum(merchandise_sales - product_cost)
+    FROM l25 WHERE discount_rate >= 0.40
+    UNION ALL
+    SELECT 8, 'Loss-making lines at 40%+ discount 2025', count(*), sum(net_sales), sum(merchandise_sales - product_cost)
+    FROM l25 WHERE discount_rate >= 0.40 AND merchandise_sales < product_cost
+    UNION ALL
+    SELECT 9, 'At Risk customers (RFM); value = their average order value', count(*),
+           round(sum(monetary) / sum(frequency), 2), NULL
+    FROM mart.customer_rfm WHERE rfm_segment = 'At Risk'
+    UNION ALL
+    SELECT 10, 'Marketplace recognised revenue, change 2025 vs 2024', NULL,
+           sum(o.net_sales) FILTER (WHERE o.order_year = 2025) - sum(o.net_sales) FILTER (WHERE o.order_year = 2024),
+           sum(o.merchandise_sales - o.product_cost) FILTER (WHERE o.order_year = 2025)
+         - sum(o.merchandise_sales - o.product_cost) FILTER (WHERE o.order_year = 2024)
+    FROM mart.v_recognised_orders o
+    JOIN dw.dim_sales_channel sc ON sc.sales_channel_key = o.sales_channel_key
+    WHERE sc.sales_channel = 'Marketplace'
+    UNION ALL
+    SELECT 11, 'Late deliveries 2025 (recognised orders)', count(*), sum(net_sales), sum(merchandise_sales - product_cost)
+    FROM o25 WHERE status_group = 'Recognised' AND is_delivered_late
+)
+SELECT lever, volume, net_sales, profit_before_tax
+FROM bases
+ORDER BY n;
+
+-- @query Q28 Sales channels: change 2025 vs 2024 and noise
+-- @question Q2: Is Marketplace's decline in 2025 real, and does any channel grow beyond normal variation?
+-- @logic Recognised revenue and orders per sales channel in 2024 and 2025, with the z-score of the revenue change (method of Q21).
+-- @decision Whether Marketplace needs a commercial review.
+-- @finding Marketplace fell 7.0% (-$324.6K) in 2025, driven by 230 fewer orders rather than smaller baskets (AOV -$8). Its z = -2.22 is borderline: it passes |z| = 2, but with four channels tested the stricter threshold is about 2.5. Mobile App (+1.0%), Website (0.0%) and Social Media (+3.5%) are all within normal variation.
+WITH y AS (
+    SELECT sc.sales_channel, o.order_year, count(*) AS orders,
+           sum(o.net_sales) AS net_sales, sum(o.net_sales * o.net_sales) AS sum_sq
+    FROM mart.v_recognised_orders o
+    JOIN dw.dim_sales_channel sc ON sc.sales_channel_key = o.sales_channel_key
+    WHERE o.order_year IN (2024, 2025)
+    GROUP BY 1, 2
+)
+SELECT a.sales_channel,
+       a.net_sales AS net_sales_2024, b.net_sales AS net_sales_2025,
+       b.net_sales - a.net_sales                              AS change,
+       round(b.net_sales / a.net_sales - 1, 4)                AS change_pct,
+       b.orders - a.orders                                    AS orders_change,
+       round(b.net_sales / b.orders - a.net_sales / a.orders, 2) AS aov_change,
+       round((b.net_sales - a.net_sales) / sqrt(a.sum_sq + b.sum_sq), 2) AS z_score
+FROM y a
+JOIN y b ON b.sales_channel = a.sales_channel AND a.order_year = 2024 AND b.order_year = 2025
+ORDER BY net_sales_2025 DESC;
