@@ -34,7 +34,7 @@ Raw CSV files → Python ETL → PostgreSQL star-schema warehouse → SQL analyt
 | 7 | Power BI dashboard | 🟡 Model, 48 measures, page specs and reconciliation done; report build in Power BI Desktop and screenshots pending |
 | 8 | Business insights | ✅ [insights](docs/business_insights.md) |
 | 9 | Documentation & presentation | ✅ this README, [architecture](docs/data_architecture.md), [lineage](docs/data_lineage.md), [presentation](presentation/ecommerce_sales_bi.pdf) |
-| 10 | Resume & interview preparation | ⬜ |
+| 10 | Resume & interview preparation | ✅ [career/](career/README.md): resume bullets, LinkedIn text, 2-minute pitch, interview questions |
 
 ## Business problem
 
@@ -100,7 +100,7 @@ If neither the data nor the transformation code changed, the clean and load step
 | Window functions: `LAG`, running totals, `cume_dist`, `dense_rank`, `PARTITION BY` | [`07_mart_views.sql`](sql/07_mart_views.sql) (MoM/YoY, RFM, Pareto), Q18 |
 | Correlated subqueries and `EXISTS` | Q23, [benchmark: correlated subquery vs window function](docs/query_optimization.md) |
 | `CASE WHEN`, conditional aggregation (`FILTER`), `ROLLUP`, `LATERAL` | Q16, Q24, Q25, Q26 |
-| Date and time analysis: gap-free date spine (`generate_series`), cohorts, seasonality | `07_mart_views.sql`, Q04, Q09 |
+| Date and time analysis: generated date dimension and gap-free month spine (`generate_series`), cohorts, seasonality | [`05_load_dw.sql`](sql/05_load_dw.sql), `07_mart_views.sql`, Q04, Q09 |
 | Statistics in SQL: z-scores, confidence intervals, CAGR | Q21, Q23, Q24, Q26 |
 | Validation and reconciliation | [`03`](sql/03_data_quality.sql), [`06`](sql/06_dw_quality.sql), [`09`](sql/09_mart_quality.sql) rule catalogues |
 | Idempotent upserts (`ON CONFLICT … WHERE … IS DISTINCT FROM`) | [`05_load_dw.sql`](sql/05_load_dw.sql) |
