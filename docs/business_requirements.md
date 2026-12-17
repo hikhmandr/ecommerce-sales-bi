@@ -57,7 +57,7 @@ Every KPI has one definition. The SQL analytical layer (Phase 5) and Power BI me
 | Average Order Value (AOV) | Net Sales ÷ Orders | ratio of sums |
 | Active Customers | Distinct customers with ≥ 1 recognised order in the period | `COUNT(DISTINCT customer_key)` where recognised |
 | New Customers | Customers whose first recognised order falls in the period | `recognised_order_number = 1` |
-| Returning Customers | Active customers in the period with a recognised order number > 1 | `recognised_order_number > 1` |
+| Returning Customers | Active customers in the period whose first recognised order was before the period (= Active − New) | `active_customers − new_customers` (see note) |
 | Repeat Purchase Rate | Customers with ≥ 2 recognised orders ÷ customers with ≥ 1 (lifetime, or within the period) | from `recognised_order_number` |
 | Cohort Retention (month n) | Share of a cohort's customers with a recognised order n months after their cohort month | `dim_customer.cohort_month` + `fact_orders` |
 | Customer Lifetime Value (historical) | Σ Net Sales per customer to date (recomputed; the source field is not used) | `SUM(net_sales)` by customer where recognised |
@@ -68,12 +68,14 @@ Every KPI has one definition. The SQL analytical layer (Phase 5) and Power BI me
 | Average Rating | Mean customer rating of recognised orders | `AVG(customer_rating)` (non-additive) |
 | Revenue growth (MoM / YoY) | (Period − previous period) ÷ previous period | window functions over `dim_date` |
 
+**Definition change (Phase 5).** Returning Customers was first defined as "active customers with a recognised order number > 1". Building the monthly view showed that this counts 926 customer-months twice: customers who placed their first and second order in the same month were both New and Returning. Returning is now Active − New, so New + Returning = Active in every period. Power BI must use the same definition.
+
 ## 6. Non-functional requirements
 
 | Requirement | How it is met |
 |---|---|
 | Reproducible from raw files | One command per layer; a full rebuild from an empty database gives identical results (verified by fingerprint) |
 | Re-runnable without duplicates | Idempotent loads (checksummed extract, transactional staging refresh, upserting warehouse load) |
-| Trustworthy numbers | 36 automated data-quality rules (staging and warehouse, 30 blocking); the pipeline stops on any blocking failure |
+| Trustworthy numbers | 45 automated data-quality rules (staging, warehouse and reporting layer; 39 blocking); the pipeline stops on any blocking failure |
 | Explainable differences | Revenue bridge from the publisher's all-status total to recognised revenue |
 | No secrets in code | Settings from environment variables (`.env`, git-ignored) |

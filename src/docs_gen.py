@@ -117,6 +117,40 @@ def render_dictionary(tables: dict[str, Table]) -> str:
     return "\n".join(out) + "\n"
 
 
+# ------------------------------------------------------------------ reporting layer
+def read_mart(schema: str = "mart") -> list[tuple[str, str, str, list[tuple[str, str, str]]]]:
+    """Views and materialized views of the reporting layer: (name, kind, comment, columns)."""
+    with get_engine().connect() as conn:
+        objs = conn.execute(text("""
+            SELECT c.oid, c.relname, CASE c.relkind WHEN 'm' THEN 'Materialized view' ELSE 'View' END AS kind,
+                   coalesce(obj_description(c.oid), '') AS comment
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = :s AND c.relkind IN ('v', 'm') ORDER BY c.relkind DESC, c.relname"""),
+            {"s": schema}).all()
+        out = []
+        for o in objs:
+            cols = conn.execute(text("""
+                SELECT a.attname, format_type(a.atttypid, a.atttypmod), coalesce(col_description(a.attrelid, a.attnum), '')
+                FROM pg_attribute a WHERE a.attrelid = :oid AND a.attnum > 0 AND NOT a.attisdropped
+                ORDER BY a.attnum"""), {"oid": o.oid}).all()
+            out.append((o.relname, o.kind, o.comment, [tuple(c) for c in cols]))
+    return out
+
+
+def render_mart(objects) -> str:
+    out = ["", "# Reporting layer: `mart` schema", "",
+           "> Views on the star schema that implement the locked KPI definitions "
+           "([`sql/07_mart_views.sql`](../sql/07_mart_views.sql)). Checked by the rules in "
+           "[`sql/09_mart_quality.sql`](../sql/09_mart_quality.sql).", "",
+           "| Object | Type | Description |", "|---|---|---|"]
+    out += [f"| [`{n}`](#mart{n.replace('_', '')}) | {k} | {c} |" for n, k, c, _ in objects]
+    for n, k, c, cols in objects:
+        out += ["", f'<a id="mart{n.replace("_", "")}"></a>', "", f"## mart.{n}", "", f"{k}. {c}", "",
+                "| Column | Type | Description |", "|---|---|---|"]
+        out += [f"| `{cn}` | {ct} | {cc} |" for cn, ct, cc in cols]
+    return "\n".join(out) + "\n"
+
+
 # ------------------------------------------------------------------ diagrams
 def _fk_edges(tables: dict[str, Table]) -> list[tuple[str, str, str]]:
     edges = []
@@ -212,8 +246,10 @@ def render_png(dot_source: str, name: str, engine: str = "dot") -> None:
 
 def run() -> None:
     tables = read_catalog()
-    (PROJECT_ROOT / "docs" / "data_dictionary.md").write_text(render_dictionary(tables), encoding="utf-8")
-    log.info("wrote docs/data_dictionary.md (%d tables)", len(tables))
+    mart = read_mart()
+    (PROJECT_ROOT / "docs" / "data_dictionary.md").write_text(render_dictionary(tables) + render_mart(mart),
+                                                              encoding="utf-8")
+    log.info("wrote docs/data_dictionary.md (%d tables, %d mart objects)", len(tables), len(mart))
     render_png(star_schema_dot(tables), "star_schema", engine="neato")
     render_png(erd_dot(tables), "erd", engine="dot")
 
