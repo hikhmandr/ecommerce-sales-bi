@@ -37,6 +37,26 @@ SELECT abs((SELECT count(*) FROM raw.order_items)
               AND r.run_id = (SELECT max(run_id) FROM audit.etl_run_log
                               WHERE pipeline_step = 'clean' AND status = 'SUCCESS'))) AS violations;
 
+-- @rule STG_VOL_04
+-- @severity ERROR
+-- @description Rejected rows stay at or below 1% of each raw table (latest clean run): a sudden spike means a broken source, not bad rows
+WITH latest AS (SELECT max(run_id) AS run_id FROM audit.etl_run_log
+                WHERE pipeline_step = 'clean' AND status = 'SUCCESS'),
+raw_counts AS (
+    SELECT 'raw.orders' AS t, count(*) AS n FROM raw.orders
+    UNION ALL SELECT 'raw.order_items', count(*) FROM raw.order_items
+    UNION ALL SELECT 'raw.customers',   count(*) FROM raw.customers
+    UNION ALL SELECT 'raw.products',    count(*) FROM raw.products
+), rejected AS (
+    SELECT r.source_table AS t, count(*) AS n
+    FROM audit.rejected_records r, latest l
+    WHERE r.run_id = l.run_id
+    GROUP BY r.source_table
+)
+SELECT coalesce(sum(greatest(0, coalesce(j.n, 0) - floor(0.01 * c.n))), 0)::bigint AS violations
+FROM raw_counts c
+LEFT JOIN rejected j USING (t);
+
 -- @rule STG_VOL_03
 -- @severity ERROR
 -- @description Every order in staging has at least one line

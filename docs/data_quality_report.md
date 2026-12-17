@@ -8,7 +8,7 @@ How raw data becomes the trusted **staging** layer, the decisions behind each ru
 data/raw/*.csv ──extract.py──▶ raw.*  (TEXT, checksummed) ──clean.py──▶ staging.* (typed, constrained)
                                                                │
                                                                ├─▶ audit.rejected_records  (rows failing a rule + reason)
-                                                               └─▶ validate.py ──▶ audit.dq_results (23 staging rules)
+                                                               └─▶ validate.py ──▶ audit.dq_results (24 staging rules)
 ```
 
 | Command | What it does | Idempotent? |
@@ -85,12 +85,13 @@ A row that fails a rule goes to `audit.rejected_records` with the rule id, reaso
 
 > Bug found and fixed during this phase: on pandas 3, comparing a missing value returns `<NA>`. The first version treated `<NA>` as a failure and wrongly rejected all 24,557 orders without delivery data. The reject helper now treats `<NA>` as "rule not applicable", and a regression test pins this behaviour.
 
-## 5. Rule catalogue results (staging: 23 / 23 passed)
+## 5. Rule catalogue results (staging: 24 / 24 passed)
 
 | Rule | Severity | Protects | Violations |
 |---|---|---|---:|
 | STG_VOL_01 / 02 | ERROR | raw = staging + rejected (orders / lines) | 0 / 0 |
 | STG_VOL_03 | ERROR | every order has lines | 0 |
+| STG_VOL_04 | ERROR | rejects ≤ 1% of each source table (added in Phase 6: a spike means a broken file) | 0 |
 | STG_REC_01 | ERROR | staging net sales = raw net sales | 0 |
 | STG_REC_02 | ERROR | Σ allocated lines = header, all 7 money columns, every order | 0 |
 | STG_REC_03 | ERROR | header total = publisher Total Revenue | 0 |

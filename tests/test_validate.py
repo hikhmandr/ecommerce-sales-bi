@@ -79,6 +79,11 @@ def test_all_rules_pass_on_current_staging():
     ("STG_VOL_03", "DELETE FROM staging.order_items "
                    "WHERE order_id = (SELECT order_id FROM staging.order_items GROUP BY order_id "
                    "HAVING count(*) = 1 LIMIT 1)"),
+    # 300 rejected customers = 1.2% of 25,000: a reject spike must stop the pipeline
+    ("STG_VOL_04", "INSERT INTO audit.rejected_records (run_id, source_table, business_key, rule_id, reason, record) "
+                   "SELECT (SELECT max(run_id) FROM audit.etl_run_log WHERE pipeline_step = 'clean' "
+                   "AND status = 'SUCCESS'), 'raw.customers', 'TEST-' || g, 'TEST', 'test', '{}'::jsonb "
+                   "FROM generate_series(1, 300) g"),
 ])
 def test_rule_detects_corruption(rule_id, corruption):
     """Break the data on purpose, check the rule fires, then roll everything back."""
