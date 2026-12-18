@@ -67,6 +67,25 @@ Prerequisites: [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 4. The Docker database has no SSL certificate. If Power BI says an encrypted connection is not supported, accept connecting without encryption. This is fine only because the database is on your own machine.
 5. **Close & Apply**. The model loads about 590,000 rows.
 
+## 2b. Alternative: load from CSV files (no database on your machine)
+
+Use this when you cannot run Docker and Python on the Windows machine. The model is identical: same 14 tables, same names and columns, so the relationships, `measures.dax` and the reconciliation checks below apply unchanged. What you lose is refresh from the database: to update the data you re-export the files.
+
+1. On the machine that has the warehouse, export the model. It writes `dashboard/csv/` (14 files, about 77 MB, git-ignored) and regenerates [`power_query_csv.m`](power_query_csv.m). It also re-reads every file and stops if any row count or money total differs from the warehouse.
+
+   ```powershell
+   python -m src.export_csv
+   ```
+
+2. Copy the CSV files to the Windows machine, for example to `C:\ecommerce-sales-bi-csv\`.
+3. In Power BI: turn off **Auto date/time** (as in step 1 of section 2), then open **Home > Transform data** and create the queries from [`power_query_csv.m`](power_query_csv.m):
+   - the parameter `CsvFolder`: the folder path, ending with `\`
+   - the function `LoadCsv` (right-click > untick *Enable load*)
+   - the 14 table queries, each in a Blank Query's Advanced Editor, renamed to the name shown in the file
+4. **Close & Apply**. Then continue with section 3.
+
+The CSV files use `.` as the decimal separator and the M code parses them with culture `en-US`, so they load correctly on Windows set to any regional format (for example Indonesian, where the decimal separator is `,`). Do not open and re-save the CSV files in Excel: Excel may convert the decimals and dates to your regional format.
+
 ## 3. Model
 
 **Relationships**: all many-to-one, single direction, from the fact to the dimension.
