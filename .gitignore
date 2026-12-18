@@ -24,3 +24,6 @@ logs/*.log
 ~$*
 .DS_Store
 Thumbs.db
+
+# CSV export of the Power BI model (python -m src.export_csv)
+dashboard/csv/

@@ -125,3 +125,34 @@ def test_reader_grant_is_a_no_op_for_a_missing_login():
     from src.reporting_access import grant_read_access
     from src.utils import get_engine
     assert grant_read_access(get_engine(), "no_such_login_for_tests") is False
+
+
+# ---------------------------------------------------------------- CSV version of the model
+def test_csv_export_covers_the_same_tables_as_the_postgres_model():
+    from src import export_csv
+    assert export_csv.TABLES == MODEL_TABLES
+
+
+@needs_model
+def test_csv_power_query_is_current_and_types_every_column():
+    from src import export_csv
+    from src.utils import get_engine
+    with get_engine().connect() as conn:
+        catalog = {n: export_csv.columns(conn, s, r) for n, (s, r) in export_csv.TABLES.items()}
+    generated = export_csv.render_m(catalog)
+    assert (DASH / "power_query_csv.m").read_text(encoding="utf-8") == generated, \
+        "dashboard/power_query_csv.m is stale: run python -m src.export_csv"
+    for name, cols in catalog.items():
+        assert f'LoadCsv("{name}"' in generated
+        assert set(c for c, _ in cols) | ADDED_IN_POWER_QUERY.get(name, set()) == _model_columns()[name]
+
+
+@needs_model
+def test_csv_file_round_trips_rows_and_money_to_the_cent(tmp_path):
+    from src import export_csv
+    from src.utils import get_engine
+    with get_engine().connect() as conn:
+        cols = export_csv.columns(conn, "dw", "dim_product")
+        path = tmp_path / "dim_product.csv"
+        export_csv.export_table(conn.connection.driver_connection, "dw", "dim_product", cols, path)
+        assert export_csv.check_file(path, cols) == export_csv.sql_totals(conn, "dw", "dim_product", cols)
